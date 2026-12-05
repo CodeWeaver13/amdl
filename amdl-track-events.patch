@@ -1,0 +1,415 @@
+diff --git a/internal/app/mv.go b/internal/app/mv.go
+index 9b2ab2b..5d369b5 100644
+--- a/internal/app/mv.go
++++ b/internal/app/mv.go
+@@ -23,11 +23,14 @@ func (r *Runner) mvDownloader(adamID string, saveDir string, token string, store
+ 	MVInfo, err := ampapi.GetMusicVideoResp(storefront, adamID, r.Config.General.Language, token)
+ 	if err != nil {
+ 		fmt.Println("\u26A0 Failed to get MV manifest:", err)
+-		return nil
++		return err
+ 	}
+ 	if len(MVInfo.Data) == 0 {
+ 		return errors.New("music video response contains no data")
+ 	}
++	if track == nil {
++		defer r.observeTrack(adamID, MVInfo.Data[0].Attributes.Name, 1)()
++	}
+ 
+ 	if strings.HasSuffix(saveDir, ".") {
+ 		saveDir = strings.ReplaceAll(saveDir, ".", "")
+diff --git a/internal/app/overwrite.go b/internal/app/overwrite.go
+new file mode 100644
+index 0000000..e317f77
+--- /dev/null
++++ b/internal/app/overwrite.go
+@@ -0,0 +1,136 @@
++package app
++
++import (
++	"encoding/json"
++	"fmt"
++	"os"
++	"path/filepath"
++	"sync"
++)
++
++type approvedOverwrite struct {
++	Size    int64  `json:"size"`
++	MtimeNS int64  `json:"mtime_ns"`
++	Device  uint64 `json:"device"`
++	Inode   uint64 `json:"inode"`
++	Track   string `json:"track"`
++	Number  int    `json:"number"`
++}
++
++var overwriteManifest struct {
++	sync.Once
++	files map[string]approvedOverwrite
++	err   error
++}
++
++type stagedOverwrite struct {
++	target   string
++	dir      string
++	approved approvedOverwrite
++}
++
++func (a approvedOverwrite) check(path string) (bool, error) {
++	file, err := os.Lstat(path)
++	if os.IsNotExist(err) {
++		return false, nil
++	}
++	if err != nil {
++		return false, err
++	}
++	canonical, err := filepath.EvalSymlinks(path)
++	device, inode, ok := overwriteID(path, file)
++	if err != nil || canonical != path || !file.Mode().IsRegular() || file.Size() != a.Size ||
++		file.ModTime().UnixNano() != a.MtimeNS || !ok || device != a.Device || inode != a.Inode {
++		return false, fmt.Errorf("the existing audio file changed since overwrite was confirmed: %s", filepath.Base(path))
++	}
++	return true, nil
++}
++
++func prepareOverwrite(track string, number int, raw, converted string) (*stagedOverwrite, error) {
++	overwriteManifest.Do(func() {
++		file := os.Getenv("AMDL_OVERWRITE_MANIFEST")
++		if file == "" {
++			return
++		}
++		data, err := os.ReadFile(file)
++		if err == nil {
++			err = json.Unmarshal(data, &overwriteManifest.files)
++		}
++		overwriteManifest.err = err
++	})
++	if overwriteManifest.err != nil || len(overwriteManifest.files) == 0 {
++		return nil, overwriteManifest.err
++	}
++	cwd, err := os.Getwd()
++	if err != nil {
++		return nil, err
++	}
++	return stageApprovedOverwrite(cwd, overwriteManifest.files, track, number, raw, converted)
++}
++
++func stageApprovedOverwrite(root string, files map[string]approvedOverwrite, track string, number int, paths ...string) (*stagedOverwrite, error) {
++	for _, path := range paths {
++		if path == "" {
++			continue
++		}
++		if !filepath.IsAbs(path) {
++			path = filepath.Join(root, path)
++		}
++		key, err := filepath.Rel(root, path)
++		if err != nil || !filepath.IsLocal(key) {
++			continue
++		}
++		approved, ok := files[key]
++		if !ok {
++			continue
++		}
++		if approved.Track != track || approved.Number != number {
++			return nil, fmt.Errorf("track identity differs from the approved overwrite: %s", filepath.Base(path))
++		}
++		exists, err := approved.check(path)
++		if err != nil {
++			return nil, err
++		}
++		if !exists {
++			continue
++		}
++		scratch, err := os.MkdirTemp(filepath.Dir(path), ".amdl-overwrite-")
++		if err != nil {
++			return nil, err
++		}
++		return &stagedOverwrite{target: path, dir: scratch, approved: approved}, nil
++	}
++	return nil, nil
++}
++
++func (stage *stagedOverwrite) publish(source string) error {
++	if filepath.Dir(source) != stage.dir || filepath.Base(source) != filepath.Base(stage.target) {
++		return fmt.Errorf("the new file does not match the approved destination: %s", filepath.Base(stage.target))
++	}
++	file, err := os.Open(source)
++	if err != nil {
++		return err
++	}
++	info, err := file.Stat()
++	if err == nil && (!info.Mode().IsRegular() || info.Size() == 0) {
++		err = fmt.Errorf("the replacement is not a complete audio file")
++	}
++	if err == nil {
++		err = file.Sync()
++	}
++	closeErr := file.Close()
++	if err != nil {
++		return err
++	}
++	if closeErr != nil {
++		return closeErr
++	}
++	exists, err := stage.approved.check(stage.target)
++	if err != nil {
++		return err
++	}
++	if !exists {
++		return fmt.Errorf("the original file disappeared during download; no replacement was made")
++	}
++	return os.Rename(source, stage.target)
++}
+diff --git a/internal/app/overwrite_id_unix.go b/internal/app/overwrite_id_unix.go
+new file mode 100644
+index 0000000..9c1a57a
+--- /dev/null
++++ b/internal/app/overwrite_id_unix.go
+@@ -0,0 +1,16 @@
++//go:build !windows
++
++package app
++
++import (
++	"os"
++	"syscall"
++)
++
++func overwriteID(_ string, st os.FileInfo) (uint64, uint64, bool) {
++	raw, ok := st.Sys().(*syscall.Stat_t)
++	if !ok {
++		return 0, 0, false
++	}
++	return uint64(raw.Dev), uint64(raw.Ino), true
++}
+diff --git a/internal/app/overwrite_id_windows.go b/internal/app/overwrite_id_windows.go
+new file mode 100644
+index 0000000..11675be
+--- /dev/null
++++ b/internal/app/overwrite_id_windows.go
+@@ -0,0 +1,23 @@
++package app
++
++import (
++	"golang.org/x/sys/windows"
++	"os"
++)
++
++func overwriteID(path string, st os.FileInfo) (uint64, uint64, bool) {
++	f, e := os.Open(path)
++	if e != nil {
++		return 0, 0, false
++	}
++	defer f.Close()
++	fresh, e := f.Stat()
++	if e != nil || !os.SameFile(st, fresh) {
++		return 0, 0, false
++	}
++	var raw windows.ByHandleFileInformation
++	if windows.GetFileInformationByHandle(windows.Handle(f.Fd()), &raw) != nil {
++		return 0, 0, false
++	}
++	return uint64(raw.VolumeSerialNumber), uint64(raw.FileIndexHigh)<<32 | uint64(raw.FileIndexLow), true
++}
+diff --git a/internal/app/overwrite_test.go b/internal/app/overwrite_test.go
+new file mode 100644
+index 0000000..123284e
+--- /dev/null
++++ b/internal/app/overwrite_test.go
+@@ -0,0 +1,90 @@
++package app
++
++import (
++	"os"
++	"path/filepath"
++	"testing"
++)
++
++func TestApprovedOverwrite(t *testing.T) {
++	for _, tc := range []string{"ready", "abandoned", "changed", "different track", "not approved"} {
++		t.Run(tc, func(t *testing.T) {
++			root := t.TempDir()
++			target := filepath.Join(root, "song.m4a")
++			if err := os.WriteFile(target, []byte("old song"), 0600); err != nil {
++				t.Fatal(err)
++			}
++			info, err := os.Stat(target)
++			if err != nil {
++				t.Fatal(err)
++			}
++			device, inode, ok := overwriteID(target, info)
++			if !ok {
++				t.Fatal("could not identify the original file")
++			}
++			approved := map[string]approvedOverwrite{"song.m4a": {
++				Size: info.Size(), MtimeNS: info.ModTime().UnixNano(), Device: device, Inode: inode,
++				Track: "123", Number: 1,
++			}}
++			id := "123"
++			if tc == "different track" {
++				id = "456"
++			}
++			if tc == "not approved" {
++				approved = nil
++			}
++			stage, err := stageApprovedOverwrite(root, approved, id, 1, "song.m4a")
++			if tc == "different track" {
++				if err == nil || stage != nil {
++					t.Fatal("the other track must not replace the approved one")
++				}
++				return
++			}
++			if err != nil {
++				t.Fatal(err)
++			}
++			if tc == "not approved" {
++				if stage != nil {
++					t.Fatal("staged an unapproved replacement")
++				}
++				return
++			}
++			if stage == nil {
++				t.Fatal("missed the approved file")
++			}
++			defer os.RemoveAll(stage.dir)
++			newFile := filepath.Join(stage.dir, "song.m4a")
++			if err := os.WriteFile(newFile, []byte("new downloaded audio"), 0600); err != nil {
++				t.Fatal(err)
++			}
++			assertAudio := func(want string) {
++				t.Helper()
++				got, err := os.ReadFile(target)
++				if err != nil || string(got) != want {
++					t.Fatalf("output = %q, %v; want %q", got, err, want)
++				}
++			}
++			assertAudio("old song")
++			switch tc {
++			case "abandoned":
++				if err := os.RemoveAll(stage.dir); err != nil {
++					t.Fatal(err)
++				}
++				assertAudio("old song")
++			case "changed":
++				if err := os.WriteFile(target, []byte("external change"), 0600); err != nil {
++					t.Fatal(err)
++				}
++				if err := stage.publish(newFile); err == nil {
++					t.Fatal("replaced the file after an external change")
++				}
++				assertAudio("external change")
++			case "ready":
++				if err := stage.publish(newFile); err != nil {
++					t.Fatal(err)
++				}
++				assertAudio("new downloaded audio")
++			}
++		})
++	}
++}
+diff --git a/internal/app/rip.go b/internal/app/rip.go
+index 46a874b..67321a8 100644
+--- a/internal/app/rip.go
++++ b/internal/app/rip.go
+@@ -24,6 +24,7 @@ type lyricsResult struct {
+ }
+ 
+ func (r *Runner) ripTrack(track *model.Track, token string, mediaUserToken string) {
++	defer r.observeTrack(track.ID, track.Resp.Attributes.Name, track.TaskNum)()
+ 	var err error
+ 	r.State.Counter.Total++
+ 	fmt.Printf("Track %d of %d: %s\n", track.TaskNum, track.TaskTotal, track.Type)
+@@ -135,6 +136,16 @@ func (r *Runner) ripTrack(track *model.Track, token string, mediaUserToken strin
+ 		convertedPath = strings.TrimSuffix(trackPath, filepath.Ext(trackPath)) + "." + strings.ToLower(r.Config.Convert.Format)
+ 		considerConverted = true
+ 	}
++	replacement, err := prepareOverwrite(track.ID, track.TaskNum, trackPath, convertedPath)
++	if err != nil {
++		fmt.Println("Cannot overwrite existing track:", err)
++		r.State.Counter.Error++
++		return
++	}
++	if replacement != nil {
++		defer os.RemoveAll(replacement.dir)
++		trackPath = filepath.Join(replacement.dir, filename)
++	}
+ 	// Existence check now considers converted output (if original was deleted)
+ 	existsOriginal, err := fileExists(trackPath)
+ 	if err != nil {
+@@ -158,7 +169,7 @@ func (r *Runner) ripTrack(track *model.Track, token string, mediaUserToken strin
+ 		})
+ 		return
+ 	}
+-	if considerConverted {
++	if considerConverted && replacement == nil {
+ 		existsConverted, err2 := fileExists(convertedPath)
+ 		if err2 == nil && existsConverted {
+ 			fmt.Println("Converted track already exists locally.")
+@@ -305,6 +316,16 @@ func (r *Runner) ripTrack(track *model.Track, token string, mediaUserToken strin
+ 
+ 	// CONVERSION FEATURE hook
+ 	r.convertIfNeeded(track)
++	if replacement != nil {
++		if err := replacement.publish(track.SavePath); err != nil {
++			fmt.Println("Could not replace the original track:", err)
++			r.State.Counter.Error++
++			return
++		}
++		track.SavePath = replacement.target
++		track.SaveName = filepath.Base(replacement.target)
++		fmt.Println("Replaced the original track after the new file was ready.")
++	}
+ 
+ 	tArtistId := ""
+ 	if len(track.Resp.Relationships.Artists.Data) > 0 {
+diff --git a/internal/app/track_events.go b/internal/app/track_events.go
+new file mode 100644
+index 0000000..1d4061d
+--- /dev/null
++++ b/internal/app/track_events.go
+@@ -0,0 +1,45 @@
++package app
++
++import (
++	"encoding/json"
++	"fmt"
++	"os"
++)
++
++type trackEvent struct {
++	Kind   string `json:"kind"`
++	ID     string `json:"id,omitempty"`
++	Name   string `json:"name,omitempty"`
++	Number int    `json:"number,omitempty"`
++	State  string `json:"state,omitempty"`
++	Path   string `json:"path,omitempty"`
++}
++
++func emitTrackEvent(event trackEvent) {
++	data, err := json.Marshal(event)
++	if err == nil {
++		fmt.Printf("\nAMDL_TRACK %s\n", data)
++	}
++}
++
++// observeTrack reports the output record written after download and tagging,
++// so a transfer reaching 100% doesn't mark an unfinished file as complete.
++func (r *Runner) observeTrack(id, name string, number int) func() {
++	if os.Getenv("AMDL_TRACK_EVENTS") != "1" {
++		return func() {}
++	}
++	completed := len(r.State.AddedTracks)
++	unavailable := r.State.Counter.Unavailable + r.State.Counter.NotSong
++	emitTrackEvent(trackEvent{Kind: "start", ID: id, Name: name, Number: number})
++	return func() {
++		state := "failed"
++		path := ""
++		if len(r.State.AddedTracks) > completed {
++			state = "completed"
++			path = r.State.AddedTracks[len(r.State.AddedTracks)-1].Path
++		} else if r.State.Counter.Unavailable+r.State.Counter.NotSong > unavailable {
++			state = "unavailable"
++		}
++		emitTrackEvent(trackEvent{Kind: "finish", State: state, Path: path})
++	}
++}

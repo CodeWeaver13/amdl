@@ -1,0 +1,415 @@
+<!doctype html>
+<html lang="zh-Hans">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f5f5f7" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#222527" media="(prefers-color-scheme: dark)">
+  <title>AMDL · 音乐曲库</title>
+  <link rel="stylesheet" href="/app.css">
+  <script src="/app.js" defer></script>
+</head>
+<body>
+  <svg class="icon-library" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+    <symbol id="i-music" viewBox="0 0 24 24"><path d="M9 18V5.5l11-2v12.25M9 18c0 1.4-1.45 2.5-3.25 2.5S2.5 19.4 2.5 18s1.45-2.5 3.25-2.5S9 16.6 9 18Zm11-2.25c0 1.4-1.45 2.5-3.25 2.5s-3.25-1.1-3.25-2.5 1.45-2.5 3.25-2.5 3.25 1.1 3.25 2.5ZM9 9l11-2"/></symbol>
+    <symbol id="i-search" viewBox="0 0 24 24"><circle cx="10.8" cy="10.8" r="6.4"/><path d="m15.5 15.5 4.6 4.6"/></symbol>
+    <symbol id="i-grid" viewBox="0 0 24 24"><rect x="4" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.5"/></symbol>
+    <symbol id="i-list" viewBox="0 0 24 24"><path d="M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01"/></symbol>
+    <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 3v12m-4.5-4.5L12 15l4.5-4.5M4 15v4a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-4"/></symbol>
+    <symbol id="i-add" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+    <symbol id="i-history" viewBox="0 0 24 24"><path d="M4.2 9a8.2 8.2 0 1 1-.05 6.1M4 4.8v4.5h4.5M12 7.6V12l2.6 2"/></symbol>
+    <symbol id="i-arrow" viewBox="0 0 24 24"><path d="M12 4.5v14m-5-5 5 5 5-5"/></symbol>
+    <symbol id="i-external" viewBox="0 0 24 24"><path d="M9 5h10v10m0-10L5 19"/></symbol>
+    <symbol id="i-menu" viewBox="0 0 24 24"><path d="M3 8h18M3 16h18"/></symbol>
+    <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12 4.5 4.5L19 7"/></symbol>
+    <symbol id="i-settings" viewBox="0 0 24 24"><circle cx="12" cy="12" r="2.8"/><path d="m9.7 3-.6 2.2-1.9 1.1-2.2-.6-2.1 3.6 1.5 1.5V13L3 14.6l2.1 3.6 2.2-.6 1.9 1.1.5 2.3h4.5l.6-2.3 1.9-1.1 2.2.6 2.1-3.6-1.5-1.6v-2.2L21 9.3l-2.1-3.6-2.2.6-1.9-1.1-.6-2.2Z"/></symbol>
+    <symbol id="i-user" viewBox="0 0 24 24"><circle cx="12" cy="8" r="3.2"/><path d="M5 20v-1.8c0-2.7 3-4.7 7-4.7s7 2 7 4.7V20"/></symbol>
+    <symbol id="i-close" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></symbol>
+    <symbol id="i-play" viewBox="0 0 24 24"><path fill="currentColor" stroke="none" d="M7.2 4.4c0-1.1 1.2-1.7 2.1-1.1l11 7.6c.8.5.8 1.7 0 2.2l-11 7.6c-.9.6-2.1 0-2.1-1.1Z"/></symbol>
+    <symbol id="i-pause" viewBox="0 0 24 24"><path d="M8 5v14M16 5v14" stroke-width="3.4"/></symbol>
+    <symbol id="i-prev" viewBox="0 0 24 24"><path fill="currentColor" stroke="none" d="M21 5v14l-9-6v6L2 12l10-7v6Z"/></symbol>
+    <symbol id="i-next" viewBox="0 0 24 24"><path fill="currentColor" stroke="none" d="M3 5v14l9-6v6l10-7-10-7v6Z"/></symbol>
+    <symbol id="i-volume" viewBox="0 0 24 24"><path d="M4 9h4l5-4v14l-5-4H4Zm12-.5a5.5 5.5 0 0 1 0 7m2.5-9a8.5 8.5 0 0 1 0 11"/></symbol>
+    <symbol id="i-muted" viewBox="0 0 24 24"><path d="M4 9h4l5-4v14l-5-4H4Zm12 1 4 4m0-4-4 4"/></symbol>
+    <symbol id="i-warning" viewBox="0 0 24 24"><path d="M10.4 4.5a1.8 1.8 0 0 1 3.2 0l7.3 13a1.8 1.8 0 0 1-1.6 2.7H4.7a1.8 1.8 0 0 1-1.6-2.7ZM12 9v4m0 3.4h.01"/></symbol>
+  </svg>
+  <div class="artist-veil" aria-hidden="true"><div id="artist-ambient"></div></div>
+  <div class="app-shell">
+    <aside id="sidebar" class="sidebar glass">
+      <div class="brand-bar">
+        <button id="nav-toggle" class="icon-button" type="button" aria-label="导航菜单" aria-controls="main-nav" aria-expanded="false"><svg class="icon" aria-hidden="true"><use href="#i-menu"/></svg></button>
+        <a class="wordmark" href="#artist" aria-label="AMDL Music 首页"><svg class="icon" aria-hidden="true"><use href="#i-music"/></svg><span>AMDL Music</span></a>
+        <a class="mobile-search icon-button" href="#search" aria-label="搜索歌手"><svg class="icon" aria-hidden="true"><use href="#i-search"/></svg></a>
+      </div>
+      <nav id="main-nav" class="main-nav" aria-label="AMDL Music">
+        <a href="#search"><svg class="icon" aria-hidden="true"><use href="#i-search"/></svg>搜索</a>
+        <a href="#artist" aria-current="page"><svg class="icon" aria-hidden="true"><use href="#i-grid"/></svg>歌手专辑</a>
+        <a href="#queue"><svg class="icon" aria-hidden="true"><use href="#i-list"/></svg>下载队列</a>
+        <a href="#download"><svg class="icon" aria-hidden="true"><use href="#i-add"/></svg>添加下载</a>
+        <a href="#history"><svg class="icon" aria-hidden="true"><use href="#i-history"/></svg>链接历史</a>
+      </nav>
+      <div class="sidebar-bottom">
+      <details class="sidebar-status">
+        <summary><span id="top-status" data-state="neutral"><span class="dot" aria-hidden="true"></span><span>正在连接</span></span></summary>
+        <dl class="status-list">
+          <div><dt>Apple Music</dt><dd id="apple" data-state="neutral">检查中</dd></div>
+          <div><dt>下载器</dt><dd id="engine" data-state="neutral">检查中</dd></div>
+          <div><dt>下载目录</dt><dd id="storage" data-state="neutral">检查中</dd></div>
+        </dl>
+        <code id="destination">—</code>
+        <p id="readiness" class="hint">正在检查连接。</p>
+      </details>
+      <button class="settings-trigger" id="open-settings" type="button" aria-haspopup="dialog"><svg class="icon" aria-hidden="true"><use href="#i-settings"/></svg>设置</button>
+      </div>
+    </aside>
+
+    <main class="workspace">
+      <div class="queue-dock glass" aria-label="本地音乐播放器">
+        <audio id="local-audio" preload="none" hidden></audio>
+        <div class="transport">
+          <button id="player-prev" class="icon-button" type="button" aria-label="上一首" title="上一首" disabled><svg class="icon" aria-hidden="true"><use href="#i-prev"/></svg></button>
+          <button id="player-play" class="icon-button" type="button" aria-label="播放" title="播放"><svg class="icon" aria-hidden="true"><use href="#i-play"/></svg></button>
+          <button id="player-next" class="icon-button" type="button" aria-label="下一首" title="下一首" disabled><svg class="icon" aria-hidden="true"><use href="#i-next"/></svg></button>
+        </div>
+        <div class="dock-center">
+          <a class="dock-summary" href="#queue">
+            <span class="dock-mark"><svg class="icon" aria-hidden="true"><use href="#i-download"/></svg></span>
+            <span class="dock-copy"><strong id="dock-title">下载队列</strong><small id="dock-status">正在读取任务…</small></span>
+            <span id="dock-progress" class="track-bar" role="progressbar" aria-label="当前曲目下载进度" aria-valuemin="0" aria-valuemax="100" hidden><span class="track-fill"></span></span>
+          </a>
+          <div id="seek-control" class="seek-control" hidden>
+            <span id="elapsed-time" aria-hidden="true">0:00</span>
+            <input id="player-seek" type="range" min="0" max="1" value="0" step="0.1" aria-label="播放进度">
+            <span id="total-time" aria-hidden="true">0:00</span>
+          </div>
+        </div>
+        <div class="dock-actions">
+          <a class="icon-button" href="#download" aria-label="添加下载" title="添加下载"><svg class="icon" aria-hidden="true"><use href="#i-add"/></svg></a>
+          <a class="icon-button" href="#queue" aria-label="打开下载队列" title="打开下载队列"><svg class="icon" aria-hidden="true"><use href="#i-list"/></svg></a>
+          <div class="volume-control">
+            <button id="player-volume" class="icon-button" type="button" aria-label="调节音量" title="调节音量" aria-expanded="false" aria-controls="volume-panel"><svg class="icon" aria-hidden="true"><use href="#i-volume"/></svg></button>
+            <div id="volume-panel" class="glass volume-panel" hidden>
+              <div class="volume-heading"><label for="volume-range">音量</label><output id="volume-value" for="volume-range">100%</output></div>
+              <input id="volume-range" type="range" min="0" max="100" step="1" value="100">
+              <button id="volume-mute" class="secondary" type="button" aria-pressed="false">静音</button>
+            </div>
+          </div>
+        </div>
+      </div>
+      <section id="artist" class="browse-section" aria-label="歌手专辑">
+        <div id="search-panel" class="search-panel">
+          <h1 id="artist-title">歌手专辑</h1>
+          <form id="artist-form" class="lookup-form">
+            <div class="field search-field">
+              <label class="visually-hidden" for="artist-query">歌手名称或 Apple Music 歌手、专辑链接</label>
+              <svg class="icon" aria-hidden="true"><use href="#i-search"/></svg>
+              <input id="artist-query" type="search" required maxlength="2000" placeholder="搜索歌手，或粘贴 Apple Music 歌手／专辑链接" aria-describedby="artist-message" autocomplete="off">
+            </div>
+            <div class="field region-field">
+              <label class="visually-hidden" for="artist-storefront">搜索地区</label>
+              <select id="artist-storefront">
+                <option value="cn">中国大陆</option>
+                <option value="hk">中国香港</option>
+                <option value="tw">中国台湾</option>
+                <option value="us">美国</option>
+                <option value="jp">日本</option>
+              </select>
+            </div>
+            <button class="primary" type="submit">搜索</button>
+          </form>
+          <p id="artist-message" class="message" aria-live="polite"></p>
+          <div id="artist-results"></div>
+          <section id="recent-artists" class="recent-artists" aria-labelledby="recent-title" hidden>
+            <h2 id="recent-title">最近查看</h2>
+            <div id="recent-list"></div>
+          </section>
+        </div>
+        <div id="artist-browse" hidden>
+        <header id="artist-overview" class="artist-overview">
+          <div id="artist-artwork" class="artwork artist-artwork" aria-hidden="true"></div>
+          <h1 id="current-artist"></h1>
+          <div class="artist-actions">
+            <a class="hero-action" href="#search" aria-label="搜索其他歌手" title="搜索其他歌手"><svg class="icon" aria-hidden="true"><use href="#i-search"/></svg></a>
+            <button class="hero-action hero-primary" id="show-albums" type="button" aria-label="浏览专辑" title="浏览专辑"><svg class="icon" aria-hidden="true"><use href="#i-arrow"/></svg></button>
+            <a class="hero-action" id="artist-source" target="_blank" rel="noopener noreferrer" aria-label="在 Apple Music 打开" title="在 Apple Music 打开"><svg class="icon" aria-hidden="true"><use href="#i-external"/></svg></a>
+          </div>
+        </header>
+        <div class="artist-content">
+        <div class="release-overview">
+          <section id="latest-release" class="latest-release" aria-labelledby="latest-title" hidden>
+            <h2 id="latest-title">最新发行</h2>
+            <div id="latest-item"></div>
+          </section>
+          <section id="recent-releases" class="recent-releases" aria-labelledby="recent-release-title" hidden>
+            <h2 id="recent-release-title">近期发行</h2>
+            <div id="recent-release-list"></div>
+          </section>
+        </div>
+        <div id="album-controls" class="album-controls" tabindex="-1" hidden>
+          <div class="album-heading">
+            <h2>全部专辑</h2>
+            <span id="album-total" class="hint"></span>
+          </div>
+          <div class="album-options">
+            <div class="field">
+              <label for="album-order">排序</label>
+              <select id="album-order">
+                <option value="newest">最新发行</option>
+                <option value="oldest">最早发行</option>
+              </select>
+            </div>
+            <button type="button" class="secondary format-shortcut" data-open-format aria-haspopup="dialog">格式 <span data-format-label>ALAC</span></button>
+            <div class="field">
+              <label for="album-page-size">每页</label>
+              <select id="album-page-size">
+                <option value="12">12 张</option>
+                <option value="24">24 张</option>
+                <option value="48">48 张</option>
+              </select>
+            </div>
+            <div class="segments album-view" role="group" aria-label="专辑视图">
+              <button type="button" data-album-view="grid" aria-pressed="true" aria-label="网格" title="网格"><svg class="icon" aria-hidden="true"><use href="#i-grid"/></svg></button>
+              <button type="button" data-album-view="list" aria-pressed="false" aria-label="列表" title="列表"><svg class="icon" aria-hidden="true"><use href="#i-list"/></svg></button>
+            </div>
+          </div>
+        </div>
+        <p id="catalog-message" class="message" aria-live="polite"></p>
+        <div id="catalog-results" aria-label="目录结果"></div>
+        <div id="album-pagination" class="pagination" hidden>
+          <p id="album-range" class="hint" aria-live="polite"></p>
+          <div class="page-buttons">
+            <button type="button" class="secondary" id="album-prev">上一页</button>
+            <form id="album-jump-form" class="page-jump">
+              <label class="visually-hidden" for="album-page">页码</label>
+              <input id="album-page" type="number" min="1" step="1" value="1" required inputmode="numeric">
+              <span id="album-pages" class="hint"></span>
+              <button type="submit" class="secondary">跳转</button>
+            </form>
+            <button type="button" class="secondary" id="album-next">下一页</button>
+          </div>
+        </div>
+        </div>
+        </div>
+      </section>
+
+      <section id="album" class="album-detail" aria-labelledby="detail-title" hidden>
+        <div class="detail-navigation">
+          <a href="#artist">‹ 歌手专辑</a>
+          <a id="detail-source" class="icon-button" target="_blank" rel="noopener noreferrer" aria-label="在 Apple Music 打开" title="在 Apple Music 打开" hidden><svg class="icon" aria-hidden="true"><use href="#i-external"/></svg></a>
+        </div>
+        <p id="detail-message" class="message" aria-live="polite"></p>
+        <div id="detail-content" hidden>
+          <header class="detail-header">
+            <div class="artwork detail-artwork" id="detail-artwork" aria-hidden="true"></div>
+            <div class="detail-info">
+              <h1 id="detail-title"></h1>
+              <p id="detail-artist"></p>
+              <p id="detail-meta" class="hint"></p>
+              <div class="detail-actions">
+                <button type="button" class="secondary format-shortcut" data-open-format aria-haspopup="dialog">格式 <span data-format-label>ALAC</span></button>
+                <button id="detail-enqueue" class="primary" type="button"><svg class="icon" aria-hidden="true"><use href="#i-add"/></svg><span>加入队列</span></button>
+              </div>
+            </div>
+          </header>
+          <div id="detail-tracks"></div>
+          <p id="detail-footer" class="hint"></p>
+        </div>
+      </section>
+
+      <section id="queue" class="content-section" aria-labelledby="queue-title" hidden>
+        <header class="section-heading">
+          <h1 id="queue-title">下载队列 <span id="job-count" class="count">0</span></h1>
+          <div class="segments filters" aria-label="筛选任务">
+            <button type="button" data-filter="all" aria-pressed="true">全部</button>
+            <button type="button" data-filter="active" aria-pressed="false">进行中</button>
+            <button type="button" data-filter="completed" aria-pressed="false">已完成</button>
+          </div>
+          <div class="records-actions" aria-label="管理下载记录">
+            <button type="button" class="secondary" data-manage="jobs" data-action="dedupe">去重</button>
+            <button type="button" class="secondary danger" data-manage="jobs" data-action="clear">清理已结束</button>
+          </div>
+        </header>
+        <p id="queue-message" class="hint" aria-live="polite"></p>
+        <p id="jobs-cleanup-message" class="message" aria-live="polite"></p>
+        <div id="jobs" class="jobs"></div>
+        <div id="empty" class="empty">
+          <p id="empty-title">还没有任务</p>
+          <small id="empty-hint">从歌手专辑或下载链接添加任务。</small>
+        </div>
+      </section>
+
+      <section id="download" class="content-section" aria-labelledby="new-title" hidden>
+        <header class="section-heading"><h1 id="new-title">添加下载</h1></header>
+        <p class="hint destination-note">新任务将保存到 <code id="job-destination">正在读取…</code></p>
+        <form id="job-form" class="download-form">
+          <label for="links">Apple Music 链接</label>
+          <textarea id="links" name="links" rows="3" placeholder="https://music.apple.com/…" required maxlength="24000" spellcheck="false" aria-describedby="link-hint form-message"></textarea>
+          <p class="hint" id="link-hint">支持专辑、歌曲、歌单和音乐视频。每行一个链接，最多 12 个。</p>
+          <div class="form-footer">
+            <button type="button" class="secondary format-shortcut" data-open-format aria-haspopup="dialog">音频格式 <span data-format-label>ALAC</span></button>
+            <button class="primary" type="submit">加入队列</button>
+            <p id="form-message" class="message" aria-live="polite"></p>
+          </div>
+        </form>
+      </section>
+
+      <section id="history" class="content-section" aria-labelledby="history-title" hidden>
+        <header class="section-heading">
+          <h1 id="history-title">链接历史 <span id="history-count" class="count">0</span></h1>
+          <div class="field history-filter">
+            <label class="visually-hidden" for="history-search">搜索历史</label>
+            <input id="history-search" type="search" placeholder="搜索名称、别名或链接" autocomplete="off">
+          </div>
+          <div class="records-actions" aria-label="管理链接历史">
+            <button type="button" class="secondary" data-manage="history" data-action="dedupe">去重</button>
+            <button type="button" class="secondary danger" data-manage="history" data-action="clear">清空历史</button>
+          </div>
+        </header>
+        <p id="history-message" class="hint" aria-live="polite">正在读取历史…</p>
+        <p id="history-cleanup-message" class="message" aria-live="polite"></p>
+        <div id="history-results"></div>
+      </section>
+    </main>
+  </div>
+
+  <dialog id="settings-dialog" class="glass" aria-labelledby="settings-title">
+    <div class="settings-heading">
+      <h2 id="settings-title">设置</h2>
+      <button id="close-settings" class="icon-button" type="button" aria-label="关闭设置"><svg class="icon" aria-hidden="true"><use href="#i-close"/></svg></button>
+    </div>
+    <div class="segments settings-tabs" role="group" aria-label="设置分类">
+      <button type="button" data-settings-tab="directory" aria-controls="directory-form" aria-pressed="true">下载目录</button>
+      <button type="button" data-settings-tab="format" aria-controls="format-panel" aria-pressed="false">下载格式</button>
+      <button type="button" data-settings-tab="downloader" aria-controls="login-panel" aria-pressed="false">下载器</button>
+      <button type="button" data-settings-tab="update" aria-controls="update-panel" aria-pressed="false">AMDL 更新</button>
+    </div>
+    <form id="directory-form">
+      <label id="directory-label" for="directory-input">服务器上的目录</label>
+      <input id="directory-input" type="text" required maxlength="4096" spellcheck="false" autocomplete="off" aria-describedby="directory-hint directory-message">
+      <p id="directory-hint" class="hint">输入已存在、可写的目录。只影响新任务。</p>
+      <p id="directory-message" class="message error" aria-live="polite"></p>
+      <div class="dialog-actions">
+        <button class="secondary" id="choose-local-directory" type="button" hidden>选择文件夹…</button>
+        <button class="secondary" id="reset-directory" type="button">填入默认值</button>
+        <button class="primary" type="submit">保存</button>
+      </div>
+    </form>
+    <section id="desktop-userdata" class="userdata-card" aria-labelledby="userdata-title" hidden>
+      <h3 id="userdata-title">用户数据</h3>
+      <p class="hint">下载历史、偏好设置、Apple Music 登录会话和试听缓存保存在这里。</p>
+      <code id="userdata-path"></code>
+      <div class="dialog-actions">
+        <button class="secondary" id="open-userdata" type="button">打开文件夹</button>
+        <button class="secondary" id="change-userdata" type="button" aria-expanded="false" aria-controls="change-userdata-form">更改目录…</button>
+      </div>
+      <form id="change-userdata-form" hidden>
+        <label for="userdata-input">新的用户数据文件夹</label>
+        <input id="userdata-input" type="text" maxlength="4096" required spellcheck="false" autocomplete="off" aria-describedby="userdata-change-hint userdata-message">
+        <p class="hint" id="userdata-change-hint">选择或粘贴一个可写的空文件夹。下次启动时迁移。</p>
+        <div class="dialog-actions">
+          <button class="secondary" id="choose-userdata-folder" type="button">选择文件夹…</button>
+          <button class="primary" type="submit">保存新目录</button>
+        </div>
+      </form>
+      <p class="hint" id="userdata-migration" aria-live="polite"></p>
+      <p class="message error" id="userdata-message" aria-live="polite"></p>
+    </section>
+    <div id="format-panel" hidden>
+      <fieldset id="format-options" aria-describedby="format-hint format-message">
+        <legend>默认音频格式</legend>
+        <div class="formats">
+          <label><input type="radio" name="download-format" value="alac" checked><span><strong>ALAC</strong><small>无损音频</small></span></label>
+          <label><input type="radio" name="download-format" value="aac"><span><strong>AAC</strong><small>较小文件</small></span></label>
+          <label><input type="radio" name="download-format" value="atmos"><span><strong>Dolby Atmos</strong><small>空间音频</small></span></label>
+        </div>
+      </fieldset>
+      <p class="hint" id="format-hint">选中后自动保存，只影响新任务。音乐视频按链接自动识别。</p>
+      <p class="message" id="format-message" aria-live="polite"></p>
+    </div>
+    <div id="login-panel" hidden>
+      <div class="account-summary">
+        <span class="account-mark"><svg class="icon" aria-hidden="true"><use href="#i-user"/></svg></span>
+        <div><strong>Apple Music</strong><p id="login-connection" class="hint" aria-live="polite">正在读取登录状态…</p></div>
+      </div>
+      <div class="session-actions">
+        <button id="show-login" class="primary" type="button" aria-controls="login-form" aria-expanded="false">登录</button>
+        <button id="show-logout" class="secondary danger" type="button" aria-controls="logout-confirm" aria-expanded="false" disabled>退出登录</button>
+        <button id="open-runtime-logs" class="secondary" type="button" hidden>打开运行日志</button>
+      </div>
+      <form id="login-form" hidden>
+        <label for="login-account">Apple Music 账号</label>
+        <input id="login-account" type="text" autocomplete="username" required maxlength="254" autocapitalize="off" spellcheck="false">
+        <label for="login-password">密码</label>
+        <input id="login-password" type="password" autocomplete="off" required maxlength="256">
+        <p class="hint">验证成功后自动重新加载 wrapper-lite，并记住账号。密码和验证码不保存。</p>
+        <div class="dialog-actions"><button class="primary" type="submit">保存并登录</button></div>
+      </form>
+      <div id="logout-confirm" class="logout-confirm" hidden>
+        <p>退出后，新下载会等待重新登录。已下载的文件和任务历史不会删除。</p>
+        <div class="dialog-actions">
+          <button id="abort-logout" class="secondary" type="button">取消</button>
+          <button id="confirm-logout" class="secondary danger" type="button">确认退出</button>
+        </div>
+      </div>
+      <form id="login-code-form" hidden>
+        <label for="login-code">Apple 双重认证验证码</label>
+        <input id="login-code" type="text" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" required>
+        <p class="hint">请输入 Apple 发到受信任设备或号码的 6 位验证码。</p>
+        <div class="dialog-actions"><button class="primary" type="submit">验证</button></div>
+      </form>
+      <p id="login-message" class="message" aria-live="polite"></p>
+      <p id="runtime-logs-message" class="message" aria-live="polite"></p>
+      <button id="cancel-login" class="secondary" type="button" hidden>取消登录</button>
+    </div>
+    <section id="update-panel" aria-label="AMDL 更新" hidden>
+      <dl class="update-versions">
+        <div><dt>已安装</dt><dd id="update-current">—</dd></div>
+        <div><dt>最新正式版</dt><dd id="update-latest">—</dd></div>
+      </dl>
+      <p class="hint">更新 AMDL 下载引擎，不重启网页或 wrapper-lite，不影响正在运行的任务。</p>
+      <p id="update-message" class="message" role="status" aria-live="polite"></p>
+      <div class="dialog-actions">
+        <button id="check-update" class="secondary" type="button">检查更新</button>
+        <button id="install-update" class="primary" type="button" disabled>安装更新</button>
+      </div>
+    </section>
+  </dialog>
+  <dialog id="overwrite-dialog" class="glass" aria-labelledby="overwrite-title">
+    <form method="dialog">
+      <h2 id="overwrite-title">已有同一份音频文件</h2>
+      <p class="hint" id="overwrite-note"></p>
+      <ul id="overwrite-items"></ul>
+      <p class="hint">覆盖时会先下载新文件。新文件写入完成前，原文件会保留。</p>
+      <div class="dialog-actions">
+        <button class="secondary" value="cancel" autofocus>取消</button>
+        <button class="secondary" value="keep">保留已有，补齐缺少</button>
+        <button class="secondary danger" value="replace">覆盖已有</button>
+      </div>
+    </form>
+  </dialog>
+  <dialog id="records-dialog" class="glass" aria-labelledby="records-dialog-title">
+    <form id="records-form">
+      <h2 id="records-dialog-title"></h2>
+      <p id="records-dialog-detail" class="hint"></p>
+      <p class="message error" id="records-dialog-error" aria-live="polite"></p>
+      <div class="dialog-actions">
+        <button class="secondary" id="records-cancel" type="button" autofocus>取消</button>
+        <button class="secondary danger" id="records-confirm" type="submit">确认</button>
+      </div>
+    </form>
+  </dialog>
+  <dialog id="alias-dialog" class="glass" aria-labelledby="alias-title">
+    <form id="alias-form">
+      <h2 id="alias-title">编辑链接别名</h2>
+      <label for="alias-input">别名</label>
+      <input id="alias-input" type="text" maxlength="80" aria-describedby="alias-hint alias-message">
+      <p id="alias-hint" class="hint">留空会恢复默认名称。</p>
+      <p id="alias-message" class="message error" aria-live="polite"></p>
+      <div class="dialog-actions">
+        <button id="cancel-alias" class="secondary" type="button">取消</button>
+        <button class="primary" type="submit">保存</button>
+      </div>
+    </form>
+  </dialog>
+</body>
+</html>

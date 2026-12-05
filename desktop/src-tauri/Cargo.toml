@@ -1,0 +1,19 @@
+[package]
+name = "amdl-studio"
+version = "0.1.2"
+description = "AMDL Studio desktop music workspace"
+edition = "2021"
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = [] }
+tauri-plugin-dialog = "2"
+tauri-plugin-opener = "2"
+getrandom = "0.3"
+
+serde_json = "1"
+
+[target.'cfg(target_os = "linux")'.dependencies]
+gtk = "0.19"

@@ -1,0 +1,5 @@
+node_modules/
+.cache/
+.desktop-build-*/
+src-tauri/generated/
+src-tauri/target/

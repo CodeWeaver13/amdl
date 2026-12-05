@@ -1,0 +1,16 @@
+{
+  "name": "amdl-studio",
+  "version": "0.1.2",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "tauri": "tauri",
+    "build": "tauri build",
+    "dev": "tauri dev",
+    "prepare": "node prepare.mjs"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "^2.0.0",
+    "fflate": "0.8.2"
+  }
+}

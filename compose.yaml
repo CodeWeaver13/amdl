@@ -1,0 +1,35 @@
+name: amdl-web
+services:
+  amdl:
+    image: amdl-web:go1
+    platform: linux/amd64
+    user: "${AMDL_UID:-1000}:${AMDL_GID:-1000}"
+    network_mode: host
+    init: true
+    read_only: true
+    restart: unless-stopped
+    stop_grace_period: 30s
+    healthcheck:
+      test: ["CMD", "/opt/amdl/app/bin/amdl-web", "--health"]
+      interval: 15s
+      timeout: 5s
+      start_period: 60s
+    environment:
+      AMDL_PORT: "${AMDL_PORT:-8787}"
+      AMDL_LAN_ADDRESS: "${AMDL_LAN_ADDRESS:-}"
+      AMDL_LAN_CLIENT: "${AMDL_LAN_CLIENT:-}"
+      AMDL_MOUNT_SOURCE: "${AMDL_MOUNT_SOURCE:-}"
+      AMDL_MOUNT_ROOT: "${AMDL_MOUNT_ROOT:-/AMDL}"
+    tmpfs:
+      - /tmp:rw,exec,nosuid,nodev,size=1g,mode=1777
+    volumes:
+      - type: bind
+        source: "${AMDL_STATE_DIR:?Set AMDL_STATE_DIR in the Compose env file}"
+        target: /state
+        bind:
+          create_host_path: false
+      - type: bind
+        source: "${AMDL_MUSIC_DIR:?Set AMDL_MUSIC_DIR in the Compose env file}"
+        target: /home/wangs/Music
+        bind:
+          create_host_path: false
