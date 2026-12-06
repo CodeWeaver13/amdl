@@ -3,9 +3,9 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 root="$PWD"
 mode="${1:-desktop}"
-# The base guest, QEMU and downloader are shared with 0.1.2. The desktop build
-# overlays the current guest-init.sh and always compiles its own backend.
-version=0.1.2
+# Pin the runtime assets independently of the application version.
+version=0.1.4
+guest_asset="amdl-wrapper-assets_${version}.tar.gz"
 release="https://github.com/CodeWeaver13/amdl/releases/download/v$version"
 scratch=$(mktemp -d)
 trap 'rm -rf "$scratch"' EXIT
@@ -33,22 +33,26 @@ verify_digest() {
 
 case "$mode" in
   desktop)
-    asset="amdl-wrapper-assets_${version}.tar.gz"
-    get_asset "$asset"
-    tar -xzf "$scratch/$asset" -C "$root"
+    get_asset "$guest_asset"
+    tar -xzf "$scratch/$guest_asset" -C "$root"
     ;;
   web)
     asset="amdl-studio_${version}_linux_amd64.deb"
     get_asset "$asset"
     dpkg-deb -x "$scratch/$asset" "$scratch/deb"
     runtime="$scratch/deb/usr/lib/AMDL Studio/amdl-runtime"
+    # The desktop installer overlays its own guest init. Docker still uses the
+    # unmodified guest with the existing Web wrapper shutdown behavior.
+    get_asset "$guest_asset"
+    tar -xzf "$scratch/$guest_asset" -C "$scratch"
+    guest="$scratch/desktop/assets/wrapper"
     go_archive=go1.23.1.linux-amd64.tar.gz
     curl -fL --retry 2 "https://go.dev/dl/$go_archive" -o "$scratch/$go_archive"
     verify_digest 49bbb517cfa9eee677e1e7897f7cf9cfdbcf49e05f61984a2789136de359f9bd "$go_archive"
     tar -xzf "$scratch/$go_archive" -C "$scratch"
     mkdir -p bin container-runtime
     install -m 0755 "$runtime/bin/"{amdl,amdl-catalog,ffmpeg} bin/
-    install -m 0644 "$runtime/wrapper/"{vmlinuz,wrapper-initramfs.cpio.gz} container-runtime/
+    install -m 0644 "$guest/"{vmlinuz,wrapper-initramfs.cpio.gz} container-runtime/
     cp -a "$runtime/wrapper/qemu" "$scratch/go" container-runtime/
     ;;
   *)
