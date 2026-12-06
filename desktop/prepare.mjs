@@ -4,6 +4,7 @@ import {cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rm
 import {tmpdir} from "node:os";
 import path from "node:path";
 import {fileURLToPath} from "node:url";
+import {gzipSync} from "node:zlib";
 import {unzipSync} from "fflate";
 
 const here = fileURLToPath(new URL(".", import.meta.url));
@@ -47,6 +48,22 @@ function run(program, args, cwd, extraEnv = {}, capture = false) {
   return result.stdout?.trim() || "";
 }
 function sha(bytes) { return createHash("sha256").update(bytes).digest("hex"); }
+function desktopInitramfs(archive) {
+  // Linux initramfs accepts consecutive compressed newc archives. Overlay the
+  // tracked init script without rebuilding the pinned, pristine guest payload.
+  const align = n => Buffer.alloc((4 - n % 4) % 4);
+  const entry = (name, bytes, mode, inode) => {
+    const filename = Buffer.from(name + "\0");
+    const fields = [inode, mode, 0, 0, 1, 0, bytes.length, 0, 0, 0, 0, filename.length, 0];
+    const header = Buffer.from("070701" + fields.map(v => v.toString(16).padStart(8, "0")).join(""));
+    return Buffer.concat([header, filename, align(header.length + filename.length), bytes, align(bytes.length)]);
+  };
+  const overlay = gzipSync(Buffer.concat([
+    entry("init", readFileSync(path.join(project, "guest-init.sh")), 0o100755, 1),
+    entry("TRAILER!!!", Buffer.alloc(0), 0, 2),
+  ]));
+  writeFileSync(archive, Buffer.concat([readFileSync(archive), overlay]));
+}
 async function prepareFFmpeg(pathname, resources) {
   const target = process.env.AMDL_FFMPEG;
   if (target) {
@@ -92,6 +109,7 @@ async function main() {
     mkdirSync(bin, {recursive:true});
     cpSync(path.join(project, "static"), path.join(resources, "static"), {recursive:true});
     cpSync(path.join(here, "assets", "wrapper"), path.join(resources, "wrapper"), {recursive:true});
+    desktopInitramfs(path.join(resources, "wrapper", "wrapper-initramfs.cpio.gz"));
     for (const name of ["catalog.go","catalog_plan.go","config.default.yaml","amdl-track-events.patch"]) {
       cpSync(path.join(project, name), path.join(resources, name));
     }

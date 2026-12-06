@@ -11,7 +11,7 @@ use std::{
 };
 use tauri::{
     webview::NewWindowResponse, Manager, RunEvent, Url, WebviewUrl,
-    WebviewWindowBuilder,
+    PhysicalPosition, PhysicalSize, Rect, WebviewBuilder, WebviewWindowBuilder,
 };
 use tauri_plugin_dialog::DialogExt;
 use tauri_plugin_opener::OpenerExt;
@@ -73,7 +73,7 @@ impl FolderPurpose {
     }
 }
 
-fn show_folder_result(window: &tauri::WebviewWindow, purpose: FolderPurpose, folder: Option<PathBuf>) {
+fn show_folder_result(window: &tauri::Webview, purpose: FolderPurpose, folder: Option<PathBuf>) {
     let result = match folder {
         None => serde_json::Value::Null,
         Some(path) => match path.into_os_string().into_string() {
@@ -91,7 +91,7 @@ fn pick_folder(handle: tauri::AppHandle, purpose: FolderPurpose) {
     // Keep the GTK file browser out of the webview's event loop. Enumerating
     // a user's local files or mounts can block while GTK starts the dialog.
     thread::spawn(move || {
-        let Some(window) = handle.get_webview_window("main") else { return };
+        let Some(window) = handle.get_webview("main") else { return };
         let result = std::env::current_exe()
             .and_then(|exe| Command::new(exe).args(["--pick-folder", purpose.title()]).output());
         match result {
@@ -130,8 +130,8 @@ fn run_folder_dialog(title: &str) -> Result<(), Box<dyn std::error::Error>> {
 
 #[cfg(not(target_os = "linux"))]
 fn pick_folder(handle: tauri::AppHandle, purpose: FolderPurpose) {
-    let Some(window) = handle.get_webview_window("main") else { return };
-    let parent = window.clone();
+    let Some(window) = handle.get_webview("main") else { return };
+    let parent = window.window();
     window.dialog().file().set_parent(&parent).set_title(purpose.title()).pick_folder(move |file| {
         show_folder_result(&window, purpose, file.and_then(|path| path.into_path().ok()));
     });
@@ -191,6 +191,70 @@ fn launcher_log(profile: &Path, message: &str) {
     }
 }
 
+fn desktop_open_error(handle: &tauri::AppHandle, profile: &Path, action: &str, message: &str) {
+    launcher_log(profile, &format!("desktop action failed: {action}: {message}"));
+    if let Some(window) = handle.get_webview("main") {
+        let detail = serde_json::json!(message);
+        let _ = window.eval(format!(
+            "window.dispatchEvent(new CustomEvent('amdl-desktop-open-error', {{detail:{detail}}}));"
+        ));
+    }
+}
+
+fn is_music_source(url: &Url) -> bool {
+    url.scheme() == "https" && url.host_str() == Some("music.apple.com")
+        && url.username().is_empty() && url.password().is_none() && url.port().is_none()
+}
+
+fn show_music_pane(
+    handle: &tauri::AppHandle, pane: serde_json::Value, last_link: &mut Option<Url>,
+) -> tauri::Result<()> {
+    const SOURCE_VIEW: &str = "apple-music-source";
+    let view = handle.get_webview(SOURCE_VIEW);
+    if pane.is_null() {
+        if let Some(view) = view {
+            view.hide()?;
+        }
+        return Ok(());
+    }
+    let Some(url) = pane["url"].as_str().and_then(|raw| Url::parse(raw).ok()).filter(is_music_source) else {
+        return Ok(());
+    };
+    let Ok([x, y, width, height]) = serde_json::from_value::<[u32; 4]>(pane["bounds"].clone()) else {
+        return Ok(());
+    };
+    let Some(main) = handle.get_window("main") else { return Ok(()) };
+    let viewport = main.inner_size()?;
+    let width = width.min(viewport.width.saturating_sub(x));
+    let height = height.min(viewport.height.saturating_sub(y));
+    if width == 0 || height == 0 {
+        if let Some(view) = view {
+            view.hide()?;
+        }
+        return Ok(());
+    }
+    let position = PhysicalPosition::new(x as i32, y as i32);
+    let size = PhysicalSize::new(width, height);
+    if let Some(view) = view {
+        view.set_bounds(Rect { position: position.into(), size: size.into() })?;
+        if last_link.as_ref() != Some(&url) {
+            view.navigate(url.clone())?;
+        }
+        view.show()?;
+    } else {
+        // This remote view never receives the Studio bootstrap script, local
+        // credentials or Tauri capabilities. Apple pages cannot be iframed.
+        let builder = WebviewBuilder::new(SOURCE_VIEW, WebviewUrl::External(url.clone()))
+            .incognito(true)
+            .focused(false)
+            .on_navigation(is_music_source)
+            .on_new_window(|_, _| NewWindowResponse::Deny);
+        main.add_child(builder, position, size)?;
+    }
+    *last_link = Some(url);
+    Ok(())
+}
+
 fn launch_backend(
     app: &tauri::App,
 ) -> Result<(DesktopSession, String), Box<dyn std::error::Error>> {
@@ -237,16 +301,42 @@ fn launch_backend(
     let profile = app_data.clone();
     thread::spawn(move || {
         let mut send = Some(send);
+        let mut source_link = None;
         for line in BufReader::new(stdout).lines().map_while(Result::ok) {
             if let Some(origin) = line.strip_prefix("AMDL_DESKTOP_READY ") {
                 if let Some(tx) = send.take() {
                     let _ = tx.send(origin.to_owned());
                 }
+            } else if let Some(raw_pane) = line.strip_prefix("AMDL_DESKTOP_SOURCE_PANE ") {
+                if let Ok(pane) = serde_json::from_str(raw_pane) {
+                    if let Err(error) = show_music_pane(&handle, pane, &mut source_link) {
+                        launcher_log(&profile, &format!("could not show Apple Music preview: {error}"));
+                        desktop_open_error(&handle, &profile, "source", "无法显示内嵌来源页，请用浏览器打开。");
+                    }
+                }
+            } else if let Some(raw_url) = line.strip_prefix("AMDL_DESKTOP_OPEN_SOURCE ") {
+                if let Ok(raw) = serde_json::from_str::<String>(raw_url) {
+                    if let Some(url) = Url::parse(&raw).ok().filter(is_music_source) {
+                        if let Err(error) = handle.opener().open_url(url.as_str(), None::<&str>) {
+                            launcher_log(&profile, &format!("could not open Apple Music link: {error}"));
+                            desktop_open_error(&handle, &profile, "source", "无法打开 Apple Music 来源页。");
+                        }
+                    }
+                }
+            } else if let Some(raw_path) = line.strip_prefix("AMDL_DESKTOP_OPEN_DOWNLOADS ") {
+                if let Ok(path) = serde_json::from_str::<PathBuf>(raw_path) {
+                    if !path.is_absolute() || !path.is_dir() {
+                        desktop_open_error(&handle, &profile, "download folder", "下载目录不存在或无法访问。");
+                    } else if let Err(error) = handle.opener().open_path(path.to_string_lossy(), None::<&str>) {
+                        launcher_log(&profile, &format!("could not open download folder: {error}"));
+                        desktop_open_error(&handle, &profile, "download folder", "无法在系统文件管理器中打开下载目录。");
+                    }
+                }
             } else if let Some(raw_path) = line.strip_prefix("AMDL_DESKTOP_OPEN_USERDATA ") {
                 if let Ok(path) = serde_json::from_str::<String>(raw_path) {
                     if let Err(error) = handle.opener().open_path(path, None::<&str>) {
                         launcher_log(&profile, &format!("could not open a folder: {error}"));
-                        if let Some(window) = handle.get_webview_window("main") {
+                        if let Some(window) = handle.get_webview("main") {
                             let message = serde_json::json!(error.to_string());
                             let _ = window.eval(format!("window.dispatchEvent(new CustomEvent('amdl-desktop-userdata-error', {{detail:{message}}}));"));
                         }

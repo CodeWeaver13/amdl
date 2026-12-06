@@ -3,8 +3,9 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 root="$PWD"
 mode="${1:-desktop}"
-version=$(sed -nE 's/^[[:space:]]*"version": "([^"]+)",$/\1/p' desktop/src-tauri/tauri.conf.json)
-[[ -n "$version" ]]
+# The base guest, QEMU and downloader are shared with 0.1.2. The desktop build
+# overlays the current guest-init.sh and always compiles its own backend.
+version=0.1.2
 release="https://github.com/CodeWeaver13/amdl/releases/download/v$version"
 scratch=$(mktemp -d)
 trap 'rm -rf "$scratch"' EXIT

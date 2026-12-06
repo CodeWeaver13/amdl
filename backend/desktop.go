@@ -2,17 +2,53 @@ package main
 
 import (
 	"compress/gzip"
+	"database/sql"
+	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"log"
+	"net"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"runtime"
 	"strings"
+	"time"
 )
 
 type desktopWrapper struct{ app, state, hostPort string }
+
+func (s *server) downloadFolder(in input) (string, error) {
+	var dir string
+	if value, present := in["job"]; present {
+		var jobID int64
+		if json.Unmarshal(value, &jobID) != nil || !validID(jobID) {
+			return "", bad("无效的下载任务。")
+		}
+		job, err := s.jobByID(jobID)
+		if errors.Is(err, sql.ErrNoRows) {
+			return "", missing("这项下载任务已不存在。")
+		}
+		if err != nil {
+			return "", err
+		}
+		dir = job.Directory
+	} else {
+		var err error
+		dir, _, err = s.defaults(s.db)
+		if err != nil {
+			return "", err
+		}
+	}
+	if dir == "" {
+		return "", bad("还没有下载目录，请先在设置中选择文件夹。")
+	}
+	if !s.storage(dir, false) {
+		return "", bad("下载目录不存在或无法访问。")
+	}
+	return dir, nil
+}
 
 // QEMU builds its own config path from argv[0] using forward slashes.
 // Windows verbatim paths cannot be used with that suffix.
@@ -78,7 +114,7 @@ func (d *desktopWrapper) command(dir, mode string) (*exec.Cmd, error) {
 		"-append", "console=ttyS0 quiet rdinit=/init amdl_mode=" + mode, "-nodefaults", "-display", "none", "-monitor", "none", "-no-reboot"}
 	if mode == "serve" {
 		forward = ",hostfwd=tcp:127.0.0.1:" + d.hostPort + "-:8080"
-		args = append(args, "-serial", "null", "-qmp", "stdio")
+		args = append(args, "-serial", "null")
 	} else {
 		args = append(args, "-serial", "stdio")
 	}
@@ -108,6 +144,24 @@ func (d *desktopWrapper) command(dir, mode string) (*exec.Cmd, error) {
 	cmd.Env = env
 	configureChild(cmd)
 	return cmd, nil
+}
+
+func desktopChannel(cmd *exec.Cmd, kind string) (*net.TCPListener, error) {
+	// QEMU connects to the supervisor instead of exposing a control listener.
+	// In particular, Windows QEMU does not read commands from a stdio pipe.
+	listener, err := net.ListenTCP("tcp4", &net.TCPAddr{IP: net.IPv4(127, 0, 0, 1)})
+	if err != nil {
+		return nil, err
+	}
+	cmd.Args = append(cmd.Args, kind, "tcp:"+listener.Addr().String()+",server=off")
+	return listener, nil
+}
+
+func acceptDesktopChannel(listener *net.TCPListener) (net.Conn, error) {
+	if err := listener.SetDeadline(time.Now().Add(time.Second)); err != nil {
+		return nil, err
+	}
+	return listener.AcceptTCP()
 }
 
 func (w *wrapperService) createDisk(dir string) (string, error) {

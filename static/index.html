@@ -34,6 +34,7 @@
     <symbol id="i-warning" viewBox="0 0 24 24"><path d="M10.4 4.5a1.8 1.8 0 0 1 3.2 0l7.3 13a1.8 1.8 0 0 1-1.6 2.7H4.7a1.8 1.8 0 0 1-1.6-2.7ZM12 9v4m0 3.4h.01"/></symbol>
   </svg>
   <div class="artist-veil" aria-hidden="true"><div id="artist-ambient"></div></div>
+  <p id="desktop-open-error" class="glass" role="status" hidden></p>
   <div class="app-shell">
     <aside id="sidebar" class="sidebar glass">
       <div class="brand-bar">
@@ -44,6 +45,7 @@
       <nav id="main-nav" class="main-nav" aria-label="AMDL Music">
         <a href="#search"><svg class="icon" aria-hidden="true"><use href="#i-search"/></svg>搜索</a>
         <a href="#artist" aria-current="page"><svg class="icon" aria-hidden="true"><use href="#i-grid"/></svg>歌手专辑</a>
+        <a href="#source" id="source-nav" hidden><svg class="icon" aria-hidden="true"><use href="#i-external"/></svg>来源页</a>
         <a href="#queue"><svg class="icon" aria-hidden="true"><use href="#i-list"/></svg>下载队列</a>
         <a href="#download"><svg class="icon" aria-hidden="true"><use href="#i-add"/></svg>添加下载</a>
         <a href="#history"><svg class="icon" aria-hidden="true"><use href="#i-history"/></svg>链接历史</a>
@@ -131,7 +133,7 @@
           <div class="artist-actions">
             <a class="hero-action" href="#search" aria-label="搜索其他歌手" title="搜索其他歌手"><svg class="icon" aria-hidden="true"><use href="#i-search"/></svg></a>
             <button class="hero-action hero-primary" id="show-albums" type="button" aria-label="浏览专辑" title="浏览专辑"><svg class="icon" aria-hidden="true"><use href="#i-arrow"/></svg></button>
-            <a class="hero-action" id="artist-source" target="_blank" rel="noopener noreferrer" aria-label="在 Apple Music 打开" title="在 Apple Music 打开"><svg class="icon" aria-hidden="true"><use href="#i-external"/></svg></a>
+            <a class="hero-action" id="artist-source" data-apple-source target="_blank" rel="noopener noreferrer" aria-label="在 Apple Music 打开" title="在 Apple Music 打开"><svg class="icon" aria-hidden="true"><use href="#i-external"/></svg></a>
           </div>
         </header>
         <div class="artist-content">
@@ -195,7 +197,7 @@
       <section id="album" class="album-detail" aria-labelledby="detail-title" hidden>
         <div class="detail-navigation">
           <a href="#artist">‹ 歌手专辑</a>
-          <a id="detail-source" class="icon-button" target="_blank" rel="noopener noreferrer" aria-label="在 Apple Music 打开" title="在 Apple Music 打开" hidden><svg class="icon" aria-hidden="true"><use href="#i-external"/></svg></a>
+          <a id="detail-source" class="icon-button" data-apple-source target="_blank" rel="noopener noreferrer" aria-label="在 Apple Music 打开" title="在 Apple Music 打开" hidden><svg class="icon" aria-hidden="true"><use href="#i-external"/></svg></a>
         </div>
         <p id="detail-message" class="message" aria-live="polite"></p>
         <div id="detail-content" hidden>
@@ -216,6 +218,19 @@
         </div>
       </section>
 
+      <section id="source" class="content-section" aria-labelledby="source-title" hidden>
+        <header class="section-heading">
+          <h1 id="source-title">来源页</h1>
+          <div class="records-actions">
+            <button type="button" class="secondary" id="source-back">‹ 返回 AMDL</button>
+            <button type="button" class="secondary" id="source-browser" disabled>用浏览器打开</button>
+          </div>
+        </header>
+        <div id="source-view" class="empty" aria-label="Apple Music 来源预览">
+          <p id="source-empty">从歌手专辑、下载队列或链接历史打开一条 Apple Music 来源。</p>
+        </div>
+      </section>
+
       <section id="queue" class="content-section" aria-labelledby="queue-title" hidden>
         <header class="section-heading">
           <h1 id="queue-title">下载队列 <span id="job-count" class="count">0</span></h1>
@@ -225,6 +240,7 @@
             <button type="button" data-filter="completed" aria-pressed="false">已完成</button>
           </div>
           <div class="records-actions" aria-label="管理下载记录">
+            <button type="button" class="secondary" id="open-downloads" hidden>打开下载目录</button>
             <button type="button" class="secondary" data-manage="jobs" data-action="dedupe">去重</button>
             <button type="button" class="secondary danger" data-manage="jobs" data-action="clear">清理已结束</button>
           </div>

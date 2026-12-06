@@ -213,7 +213,10 @@ func (s *server) run(ctx context.Context) error {
 			return err
 		}
 		defer s.wrapper.close()
-		go s.wrapper.watch(ctx)
+		go s.wrapper.watch(ctx, func() bool {
+			online, _ := s.wrapperStatus()
+			return online
+		}, s.device)
 	}
 	defer s.login.shutdown()
 	finished := make(chan struct{})
@@ -382,7 +385,7 @@ func (s *server) post(ctx context.Context, path string, in input, origin bool) (
 		return object{"cancelled": true}, e, 200
 	}
 	switch path {
-	case "/api/desktop/pick-folder", "/api/desktop/pick-userdata", "/api/desktop/open-userdata", "/api/desktop/open-logs", "/api/desktop/userdata":
+	case "/api/desktop/pick-folder", "/api/desktop/pick-userdata", "/api/desktop/open-userdata", "/api/desktop/open-logs", "/api/desktop/open-source", "/api/desktop/source-pane", "/api/desktop/open-downloads", "/api/desktop/userdata":
 		if !s.desktop {
 			return nil, missing("此操作不存在。"), 404
 		}
@@ -399,6 +402,33 @@ func (s *server) post(ctx context.Context, path string, in input, origin bool) (
 				return nil, err, 500
 			}
 			fmt.Printf("AMDL_DESKTOP_OPEN_USERDATA %s\n", encoded(dir))
+		case "/api/desktop/open-source":
+			link, err := parseLink(read[string](in, "url"))
+			if err != nil {
+				return nil, err, 400
+			}
+			fmt.Printf("AMDL_DESKTOP_OPEN_SOURCE %s\n", encoded(link.URL))
+		case "/api/desktop/source-pane":
+			if !read[bool](in, "visible") {
+				fmt.Println("AMDL_DESKTOP_SOURCE_PANE null")
+				break
+			}
+			bounds := read[[]uint32](in, "bounds")
+			if len(bounds) != 4 || bounds[2] == 0 || bounds[3] == 0 ||
+				bounds[0] > 16384 || bounds[1] > 16384 || bounds[2] > 16384 || bounds[3] > 16384 {
+				return nil, bad("来源页显示区域无效。"), 400
+			}
+			link, err := parseLink(read[string](in, "url"))
+			if err != nil {
+				return nil, err, 400
+			}
+			fmt.Printf("AMDL_DESKTOP_SOURCE_PANE %s\n", encoded(object{"url": link.URL, "bounds": bounds}))
+		case "/api/desktop/open-downloads":
+			dir, err := s.downloadFolder(in)
+			if err != nil {
+				return nil, err, 400
+			}
+			fmt.Printf("AMDL_DESKTOP_OPEN_DOWNLOADS %s\n", encoded(dir))
 		case "/api/desktop/userdata":
 			result, err := s.setUserdata(read[string](in, "directory"))
 			return result, err, 200

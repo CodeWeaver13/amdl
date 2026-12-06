@@ -8,6 +8,19 @@ if (window.__AMDL_DESKTOP__ === true) {
 const links = document.querySelector("#links");
 const formMessage = document.querySelector("#form-message");
 const list = document.querySelector("#jobs");
+const openDownloads = document.querySelector("#open-downloads");
+const desktopOpenError = document.querySelector("#desktop-open-error");
+const sourceNav = document.querySelector("#source-nav");
+const sourceView = document.querySelector("#source-view");
+const sourceEmpty = document.querySelector("#source-empty");
+const sourceBrowser = document.querySelector("#source-browser");
+const sourceBack = document.querySelector("#source-back");
+let sourceURL = "";
+let sourceReturn = {hash: "#artist", scroll: 0};
+let restoreScroll = null;
+let sourceFrame = 0;
+let sourceLayout = "";
+let sourceUpdate = Promise.resolve();
 const artistQuery = document.querySelector("#artist-query");
 const artistForm = document.querySelector("#artist-form");
 const artistMessage = document.querySelector("#artist-message");
@@ -154,6 +167,76 @@ function post(url, data) {
   });
 }
 
+let desktopOpenTimer;
+function showDesktopOpenError(message) {
+  clearTimeout(desktopOpenTimer);
+  desktopOpenError.textContent = message || "";
+  desktopOpenError.hidden = !message;
+  if (message) desktopOpenTimer = setTimeout(() => showDesktopOpenError(""), 6000);
+}
+async function desktopOpen(action, data) {
+  showDesktopOpenError("");
+  try {
+    await post("/api/desktop/" + action, data);
+  } catch (error) {
+    showDesktopOpenError(error.message);
+  }
+}
+if (window.__AMDL_DESKTOP__ === true) {
+  openDownloads.hidden = false;
+  sourceNav.hidden = false;
+  openDownloads.addEventListener("click", () => desktopOpen("open-downloads", {}));
+  window.addEventListener("amdl-desktop-open-error", ({detail}) => showDesktopOpenError(detail));
+  document.addEventListener("click", event => {
+    const link = event.target.closest("a[data-apple-source][href]");
+    if (!link || event.defaultPrevented) return;
+    event.preventDefault();
+    sourceURL = link.href;
+    sourceEmpty.textContent = "正在加载 Apple Music 来源页…";
+    sourceBrowser.disabled = false;
+    if (location.hash !== "#source") {
+      sourceReturn = {hash: location.hash || "#artist", scroll: window.scrollY};
+      location.hash = "#source";
+    } else {
+      layoutSource();
+    }
+  });
+  sourceNav.addEventListener("click", () => {
+    if (location.hash !== "#source") {
+      sourceReturn = {hash: location.hash || "#artist", scroll: window.scrollY};
+    }
+  });
+  sourceBack.addEventListener("click", () => {
+    restoreScroll = sourceReturn.scroll;
+    location.hash = sourceReturn.hash;
+  });
+  sourceBrowser.addEventListener("click", () => desktopOpen("open-source", {url: sourceURL}));
+  new ResizeObserver(layoutSource).observe(sourceView);
+  const observer = new MutationObserver(layoutSource);
+  observer.observe(settingsDialog, {attributes: true, attributeFilter: ["open"]});
+  observer.observe(document.querySelector("#nav-toggle"), {attributes: true, attributeFilter: ["aria-expanded"]});
+  window.addEventListener("resize", layoutSource);
+}
+
+function layoutSource() {
+  if (window.__AMDL_DESKTOP__ !== true || sourceFrame) return;
+  sourceFrame = requestAnimationFrame(() => {
+    sourceFrame = 0;
+    const rect = sourceView.getBoundingClientRect();
+    const menuOpen = matchMedia("(max-width: 680px)").matches &&
+      document.querySelector("#nav-toggle").getAttribute("aria-expanded") === "true";
+    const visible = location.hash === "#source" && !!sourceURL && !settingsDialog.open &&
+      !menuOpen && rect.width > 0 && rect.height > 0 && rect.top >= 0;
+    const data = visible ? {visible: true, url: sourceURL,
+      bounds: [rect.left, rect.top, rect.width, rect.height].map(value => Math.round(value * devicePixelRatio))}
+      : {visible: false};
+    const key = JSON.stringify(data);
+    if (key === sourceLayout) return;
+    sourceLayout = key;
+    sourceUpdate = sourceUpdate.then(() => key === sourceLayout ? desktopOpen("source-pane", data) : undefined);
+  });
+}
+
 async function refreshStatus() {
   const revision = formatRevision;
   try {
@@ -179,7 +262,7 @@ async function refreshStatus() {
     state("storage", data.storage ? "可写入" : desktopDirectory && !data.directory ? "未选择" : "目录不可用", data.storage ? "ok" : "warn");
     state("engine", data.engine ? "可用" : "不可用", data.engine ? "ok" : "warn");
     const appleText = signedIn ? "已登录 · " + data.regions.join(", ").toUpperCase()
-        : data.wrapper ? "未登录" : "下载器未连接";
+        : data.wrapper ? "未登录" : data.wrapper_connecting ? "正在连接下载器…" : "下载器未连接";
     state("apple", appleText, signedIn ? "ok" : "warn");
     document.querySelector("#login-connection").textContent = wrapperSetup || appleText;
     renderLoginControls();
@@ -735,12 +818,13 @@ function jobCard(job, rawOpen, previousTracks) {
   const meta = element("div", "job-meta");
   const date = new Date(job.created * 1000).toLocaleString("zh-Hans", { dateStyle: "short", timeStyle: "short" });
   meta.append(element("p", "", job.message ? date + " · " + job.message : date));
-  const source = element("a", "", "打开来源");
-  source.href = job.url;
-  source.target = "_blank";
-  source.rel = "noopener noreferrer";
-  meta.append(source);
-  if (job.directory) meta.append(element("p", "job-directory", "保存至 " + job.directory));
+  meta.append(sourceLink(job.url, "打开来源"));
+  if (job.directory) {
+    meta.append(element("p", "job-directory", "保存至 " + job.directory));
+    if (window.__AMDL_DESKTOP__ === true) {
+      meta.append(rowButton("打开任务目录", () => desktopOpen("open-downloads", {job: job.id})));
+    }
+  }
   if (job.state === "queued") {
     const cancel = element("button", "cancel", "取消任务");
     cancel.type = "button";
@@ -1151,6 +1235,7 @@ function sourceLink(url, label) {
   link.href = url;
   link.target = "_blank";
   link.rel = "noopener noreferrer";
+  link.dataset.appleSource = "";
   return link;
 }
 
@@ -1634,11 +1719,13 @@ async function poll(refresh, delay) {
 function syncNavigation() {
   const hash = window.location.hash;
   const destination = hash.startsWith("#album/") ? "#album" :
-    ["#search", "#queue", "#download", "#history"].includes(hash) ? hash : "#artist";
+    ["#search", "#queue", "#download", "#history"].includes(hash) ||
+    (hash === "#source" && window.__AMDL_DESKTOP__ === true) ? hash : "#artist";
   const pane = destination === "#search" ? "#artist" : destination;
   const isArtist = hasArtist && destination === "#artist";
   document.body.classList.toggle("artist-theme", isArtist || destination === "#album");
   document.body.classList.toggle("album-theme", destination === "#album");
+  document.body.classList.toggle("source-mode", destination === "#source");
   artistBrowse.hidden = !isArtist;
   searchPanel.hidden = isArtist;
   document.querySelector("#artist-title").textContent = destination === "#search" ? "搜索" : "歌手专辑";
@@ -1652,6 +1739,7 @@ function syncNavigation() {
   navToggle.setAttribute("aria-expanded", "false");
   if (destination === "#album") loadAlbumDetail(hash);
   else if (isArtist && activeArtist) setArtistPalette(activeArtist, artistAlbums);
+  layoutSource();
 }
 const navToggle = document.querySelector("#nav-toggle");
 navToggle.addEventListener("click", () => {
@@ -1662,7 +1750,8 @@ document.querySelector(".main-nav").addEventListener("click", event => {
 });
 window.addEventListener("hashchange", () => {
   syncNavigation();
-  window.scrollTo(0, 0);
+  window.scrollTo(0, restoreScroll ?? 0);
+  restoreScroll = null;
 });
 syncNavigation();
 if (location.hash === "#settings-downloader") {

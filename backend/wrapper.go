@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"log"
+	"net"
 	"net/http"
 	"os"
 	"os/exec"
@@ -30,7 +31,10 @@ type wrapperService struct {
 	child          *exec.Cmd
 	done           chan struct{}
 	desktop        *desktopWrapper
-	qmp            io.WriteCloser
+	qmp            *net.TCPListener
+	guestControl   *net.TCPListener
+	started        atomic.Int64
+	lastHealthy    time.Time
 	online         atomic.Bool
 }
 
@@ -58,6 +62,7 @@ func (w *wrapperService) startChild() error {
 	if w.done != nil {
 		select {
 		case <-w.done:
+			w.closeDesktopChannels()
 		default:
 			return nil
 		}
@@ -80,20 +85,24 @@ func (w *wrapperService) startChild() error {
 		cmd.Stdout = io.Discard
 		cmd.Stderr = log.Writer()
 		var err error
-		w.qmp, err = cmd.StdinPipe()
+		w.guestControl, err = desktopChannel(cmd, "-serial")
 		if err != nil {
+			return err
+		}
+		w.qmp, err = desktopChannel(cmd, "-qmp")
+		if err != nil {
+			w.closeDesktopChannels()
 			return err
 		}
 	}
 	if e := cmd.Start(); e != nil {
-		if w.qmp != nil {
-			_ = w.qmp.Close()
-			w.qmp = nil
-		}
+		w.closeDesktopChannels()
 		return e
 	}
 	done := make(chan struct{})
 	w.child, w.done = cmd, done
+	w.lastHealthy = time.Now()
+	w.started.Store(w.lastHealthy.Unix())
 	desktop := w.desktop != nil
 	if desktop {
 		log.Printf("wrapper-lite VM started, waiting for local service")
@@ -107,7 +116,22 @@ func (w *wrapperService) startChild() error {
 	}()
 	return nil
 }
+func (w *wrapperService) closeDesktopChannels() {
+	if w.qmp != nil {
+		_ = w.qmp.Close()
+		w.qmp = nil
+	}
+	if w.guestControl != nil {
+		_ = w.guestControl.Close()
+		w.guestControl = nil
+	}
+}
+
 func (w *wrapperService) stopChild() error {
+	if w.qmp != nil {
+		defer w.closeDesktopChannels()
+		return w.stopDesktopChild()
+	}
 	if w.done == nil {
 		return nil
 	}
@@ -116,13 +140,7 @@ func (w *wrapperService) stopChild() error {
 		return nil
 	default:
 	}
-	if w.qmp != nil {
-		_, _ = io.WriteString(w.qmp, "{\"execute\":\"qmp_capabilities\"}\n{\"execute\":\"quit\"}\n")
-		_ = w.qmp.Close()
-		w.qmp = nil
-	} else {
-		_ = w.child.Process.Signal(syscall.SIGTERM)
-	}
+	_ = w.child.Process.Signal(syscall.SIGTERM)
 	select {
 	case <-w.done:
 		return nil
@@ -136,7 +154,72 @@ func (w *wrapperService) stopChild() error {
 		}
 	}
 }
-func (w *wrapperService) watch(ctx context.Context) {
+func (w *wrapperService) stopDesktopChild() error {
+	select {
+	case <-w.done:
+		return nil
+	default:
+	}
+	if conn, err := acceptDesktopChannel(w.guestControl); err == nil {
+		defer conn.Close()
+		_ = conn.SetWriteDeadline(time.Now().Add(time.Second))
+		if _, err := io.WriteString(conn, "shutdown\n"); err == nil {
+			select {
+			case <-w.done:
+				log.Print("wrapper-lite guest powered down")
+				return nil
+			case <-time.After(6 * time.Second):
+			}
+		}
+	}
+	log.Print("wrapper-lite guest did not power down; requesting QEMU quit")
+	if conn, err := acceptDesktopChannel(w.qmp); err == nil {
+		defer conn.Close()
+		qmp := json.NewDecoder(conn)
+		_ = conn.SetDeadline(time.Now().Add(1500 * time.Millisecond))
+		var greeting struct{ QMP json.RawMessage }
+		if qmp.Decode(&greeting) == nil && greeting.QMP != nil && qmpCommand(conn, qmp, "qmp_capabilities") == nil {
+			_ = conn.SetWriteDeadline(time.Now().Add(time.Second))
+			_ = json.NewEncoder(conn).Encode(object{"execute": "quit"})
+			select {
+			case <-w.done:
+				return nil
+			case <-time.After(2 * time.Second):
+			}
+		}
+	}
+	log.Print("wrapper-lite monitor unavailable; stopping QEMU process")
+	_ = w.child.Process.Kill()
+	select {
+	case <-w.done:
+		return nil
+	case <-time.After(3 * time.Second):
+		return errors.New("wrapper failed to stop")
+	}
+}
+
+func qmpCommand(conn net.Conn, decoder *json.Decoder, command string) error {
+	if err := json.NewEncoder(conn).Encode(object{"execute": command}); err != nil {
+		return err
+	}
+	for {
+		var response struct {
+			Return json.RawMessage
+			Error  json.RawMessage
+		}
+		if err := decoder.Decode(&response); err != nil {
+			return err
+		}
+		if response.Error != nil {
+			return fmt.Errorf("QMP rejected %s", command)
+		}
+		if response.Return != nil {
+			return nil
+		}
+	}
+}
+
+func (w *wrapperService) watch(ctx context.Context, probe func() bool, device chan struct{}) {
 	t := time.NewTicker(3 * time.Second)
 	defer t.Stop()
 	for {
@@ -146,6 +229,22 @@ func (w *wrapperService) watch(ctx context.Context) {
 		case <-t.C:
 			w.mu.Lock()
 			if w.wanted && !w.closed {
+				if w.desktop != nil && time.Since(time.Unix(w.started.Load(), 0)) > 12*time.Second {
+					if probe() {
+						w.lastHealthy = time.Now()
+					} else if time.Since(w.lastHealthy) > 75*time.Second {
+						select {
+						case device <- struct{}{}:
+							log.Print("wrapper-lite status unavailable for 75s; reconnecting with the existing session disk")
+							if err := w.stopChild(); err != nil {
+								log.Printf("wrapper stop before reconnect: %v", err)
+							}
+							<-device
+						default:
+							// Let downloads and login activation finish.
+						}
+					}
+				}
 				if e := w.startChild(); e != nil {
 					log.Printf("wrapper restart: %v", e)
 				}
@@ -212,6 +311,8 @@ func (s *server) status() (object, error) {
 		out["log_directory"] = desktopLogPath(s.state)
 		if p, _ := s.wrapper.desktop.qemu(); p == "" {
 			out["wrapper_setup"] = "找不到 QEMU。请安装本平台的 qemu-system-x86_64 后重启应用。"
+		} else if !online && s.wrapper.started.Load() != 0 {
+			out["wrapper_connecting"] = time.Since(time.Unix(s.wrapper.started.Load(), 0)) < 45*time.Second
 		}
 	}
 	return out, nil

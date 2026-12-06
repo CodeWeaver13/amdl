@@ -18,6 +18,8 @@ AMDL Studio 是 AMDL Web 的独立桌面版。Tauri 提供桌面窗口和系统�
 
 运行日志保存在当前用户数据目录的 `logs/` 下，可以从「设置 → 下载器 → 打开运行日志」查看。`launcher.log` 记录桌面程序和后端启动错误，`amdl-studio.log` 记录后端、QEMU 及登录阶段。密码、验证码和登录终端的原始内容不会写入日志。更改用户数据目录时，已有日志会一同迁移。
 
+正常退出时会让下载器先写入会话盘并关机。再次打开会使用原会话盘自动连接，Apple 会话过期后才需要重新登录。来源链接在侧边栏的「来源页」中预览，可返回原来的 Studio 页面，也可改用系统浏览器。来源预览不共享下载器的 Apple Music 登录。
+
 ## 构建安装包
 
 先在项目根目录运行 `bash scripts/prepare-build-assets.sh desktop`，下载并校验来宾系统构建输入。Windows 可在 Git Bash 执行。然后进入 `desktop`，安装 Node.js、Git、Go 1.23.1 或更新版、Rust 稳定版，以及对应的 [Tauri 编译依赖](https://v2.tauri.app/start/prerequisites/)。安装包不要求终端用户安装 Node.js 或 Go。

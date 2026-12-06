@@ -46,6 +46,31 @@ case " $($bb cat /proc/cmdline) " in
         $bb poweroff -f
         ;;
     *)
-        exec /system/bin/lite --base-dir /data --host 0.0.0.0 --port 8080
+        # The desktop supervisor requests shutdown over the second serial port.
+        # Stop the writer and flush the existing session disk in the guest.
+        /system/bin/lite --base-dir /data --host 0.0.0.0 --port 8080 &
+        lite_pid=$!
+        shutdown_guest() {
+            trap '' USR1
+            kill -TERM "$lite_pid" 2>/dev/null || :
+            for attempt in 1 2 3; do
+                kill -0 "$lite_pid" 2>/dev/null || break
+                $bb sleep 1
+            done
+            kill -KILL "$lite_pid" 2>/dev/null || :
+            wait "$lite_pid" 2>/dev/null || :
+            $bb sync
+            $bb umount /data || :
+            $bb poweroff -f
+        }
+        trap shutdown_guest USR1
+        if $bb stty -F /dev/ttyS1 raw -echo 2>/dev/null; then
+            (
+                IFS= read -r request < /dev/ttyS1 || exit 0
+                [ "$request" = shutdown ] && kill -USR1 1
+            ) &
+        fi
+        wait "$lite_pid" || :
+        shutdown_guest
         ;;
 esac

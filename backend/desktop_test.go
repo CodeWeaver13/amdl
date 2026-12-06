@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"database/sql"
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -146,6 +147,43 @@ func TestDesktopUsesOnlySelectedFolder(t *testing.T) {
 	}
 	if s.storage(want, true) {
 		t.Fatal("removed directory still marked writable")
+	}
+}
+
+func TestDesktopDownloadFolderUsesJobDirectory(t *testing.T) {
+	db, err := sql.Open("sqlite", ":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	db.SetMaxOpenConns(1)
+	s := &server{db: db, desktop: true}
+	if err := s.initialize(); err != nil {
+		t.Fatal(err)
+	}
+	current := t.TempDir()
+	old := filepath.Join(t.TempDir(), "旧 下载目录")
+	if err := os.Mkdir(old, 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := setSetting(db, "download_directory", current); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec("INSERT INTO jobs(id,url,format,created,state,directory) VALUES(1,?,'alac',1,'completed',?)", "https://music.apple.com/cn/album/111", old); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := s.downloadFolder(nil); got != current || err != nil {
+		t.Fatalf("default = %q, %v", got, err)
+	}
+	input := input{"job": json.RawMessage("1")}
+	if got, err := s.downloadFolder(input); got != old || err != nil {
+		t.Fatalf("job = %q, %v", got, err)
+	}
+	if err := os.Remove(old); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := s.downloadFolder(input); got != "" || err == nil {
+		t.Fatalf("removed folder must fail without using the current directory: %q, %v", got, err)
 	}
 }
 func TestDesktopBootstrapCookie(t *testing.T) {
