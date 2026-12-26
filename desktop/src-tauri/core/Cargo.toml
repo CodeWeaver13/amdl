@@ -1,0 +1,34 @@
+[package]
+name = "amdl-studio-core"
+version = "0.2.0"
+edition = "2024"
+rust-version = "1.93"
+publish = false
+
+[dependencies]
+base64 = "0.22"
+minisign-verify = "0.2"
+semver = "1"
+axum = { version = "0.8", default-features = false, features = ["http1", "tokio", "json"] }
+flate2 = "1"
+getrandom = "0.3"
+regex = "1"
+reqwest = { version = "0.12", default-features = false, features = ["blocking", "native-tls", "json"] }
+rusqlite = { version = "0.32", features = ["bundled"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+serde_yaml = "0.9"
+sha2 = "0.10"
+subtle = "2"
+tempfile = "3"
+tokio = { version = "1", features = ["rt", "net", "time", "fs", "sync", "io-util", "macros"] }
+tokio-util = { version = "0.7", features = ["io"] }
+unicode-normalization = "0.1"
+url = "2"
+zeroize = "1"
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = ["Win32_Storage_FileSystem", "Win32_Foundation", "Win32_System_IO", "Win32_System_Threading", "Win32_Security"] }

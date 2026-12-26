@@ -16,8 +16,8 @@ COPY backend/*.go ./
 RUN CGO_ENABLED=0 /opt/go/bin/go build -mod=readonly -trimpath -buildvcs=false -o /tmp/amdl-web .
 
 FROM base
-ENV HOME=/home/wangs TZ=Asia/Hong_Kong \
-    AMDL_RUNTIME=/opt/amdl AMDL_STATE=/state AMDL_MUSIC=/home/wangs/Music \
+ENV HOME=/home/amdl TZ=Asia/Hong_Kong \
+    AMDL_RUNTIME=/opt/amdl AMDL_STATE=/state AMDL_MUSIC=/home/amdl/Music \
     AMDL_MANAGE_WRAPPER=1 AMDL_GO=/opt/go/bin/go AMDL_MOUNT_SOURCE="" \
     GOCACHE=/state/engine/go-build GOMODCACHE=/state/engine/go-mod \
     PATH=/opt/amdl/app/bin:/opt/go/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin

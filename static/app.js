@@ -77,6 +77,17 @@ const updatePanel = document.querySelector("#update-panel");
 const updateCheck = document.querySelector("#check-update");
 const updateInstall = document.querySelector("#install-update");
 const updateMessage = document.querySelector("#update-message");
+const studioRelease = document.querySelector("#studio-release");
+const studioCheck = document.querySelector("#studio-check");
+const studioAuto = document.querySelector("#studio-auto");
+const studioMessage = document.querySelector("#studio-message");
+const studioProgress = document.querySelector("#studio-progress");
+let studioTimer;
+let studioRequest = 0;
+if (window.__AMDL_DESKTOP__ === true) {
+  document.querySelector('[data-settings-tab="update"]').textContent = "软件更新";
+  document.querySelector("#engine-heading").hidden = false;
+}
 let updateTimer;
 let updateRequest = 0;
 let updateVersion = "";
@@ -242,6 +253,11 @@ async function refreshStatus() {
   try {
     const data = await request("/api/status");
     desktopDirectory = data.desktop === true;
+    if (desktopDirectory) {
+      const button = document.querySelector("#open-settings");
+      button.classList.toggle("has-update", Boolean(data.studio_pending));
+      button.title = data.studio_pending ? "Studio " + data.studio_pending + " 将在退出时安装" : "";
+    }
     openRuntimeLogs.hidden = !desktopDirectory || window.__AMDL_DESKTOP__ !== true;
     openRuntimeLogs.title = data.log_directory || "";
     wrapperSetup = data.wrapper_setup || "";
@@ -332,6 +348,8 @@ for (const button of document.querySelectorAll("[data-open-format]")) {
 }
 document.querySelector("#close-settings").addEventListener("click", () => settingsDialog.close());
 settingsDialog.addEventListener("close", () => {
+  clearTimeout(studioTimer);
+  studioRequest++;
   clearTimeout(updateTimer);
   userdataForm.hidden = true;
   changeUserdata.setAttribute("aria-expanded", "false");
@@ -461,10 +479,60 @@ function chooseSettingsTab(tab) {
   formatPanel.hidden = tab !== "format";
   loginPanel.hidden = !downloaderTab;
   updatePanel.hidden = tab !== "update";
-  if (!updatePanel.hidden) loadUpdate();
-  else clearTimeout(updateTimer);
+  if (!updatePanel.hidden) {
+    loadUpdate();
+    if (window.__AMDL_DESKTOP__ === true) loadStudio();
+  } else {
+    clearTimeout(updateTimer);
+    clearTimeout(studioTimer);
+    studioRequest++;
+  }
   if (downloaderTab) renderLoginControls();
 }
+
+async function loadStudio(data) {
+  clearTimeout(studioTimer);
+  const revision = ++studioRequest;
+  const api = "/api/studio/update";
+  if (data) studioCheck.disabled = studioAuto.disabled = true;
+  try {
+    const state = data ? await post(api, data) : await request(api);
+    if (revision !== studioRequest) return;
+    studioRelease.hidden = !state.supported;
+    if (!state.supported) return;
+    document.querySelector("#studio-version").textContent = "v" + state.current;
+    studioAuto.setAttribute("aria-checked", String(state.automatic));
+    const busy = ["checking", "downloading", "verifying"].includes(state.phase);
+    const downloading = state.phase === "downloading" && state.total > 0;
+    studioProgress.hidden = !downloading;
+    if (downloading) {
+      studioProgress.max = state.total;
+      studioProgress.value = state.received;
+    }
+    studioMessage.textContent = state.message + (downloading ? " " + Math.floor(state.received * 100 / state.total) + "%" : "");
+    studioMessage.classList.toggle("error", state.phase === "error");
+    const note = document.querySelector("#studio-last-checked");
+    const checked = state.checked_at ? new Date(state.checked_at * 1000).toLocaleString("zh-CN", {
+      month: "short", day: "numeric", hour: "2-digit", minute: "2-digit",
+    }) : "";
+    note.textContent = checked ? "上次检查 " + checked : "";
+    studioCheck.textContent = busy ? "更新中…" : state.automatic ? "检查更新" : "检查并下载";
+    studioCheck.disabled = busy;
+    studioAuto.disabled = false;
+    if (settingsDialog.open && !updatePanel.hidden)
+      studioTimer = setTimeout(loadStudio, busy ? 850 : 15000);
+  } catch (error) {
+    if (revision !== studioRequest) return;
+    studioMessage.textContent = error.message;
+    studioMessage.classList.add("error");
+    studioCheck.disabled = false;
+    studioAuto.disabled = false;
+  }
+}
+studioCheck.addEventListener("click", () => loadStudio({action: "check"}));
+studioAuto.addEventListener("click", () => loadStudio({
+  action: "automatic", enabled: studioAuto.getAttribute("aria-checked") !== "true",
+}));
 
 async function loadUpdate(action) {
   clearTimeout(updateTimer);

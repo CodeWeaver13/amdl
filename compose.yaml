@@ -15,6 +15,7 @@ services:
       timeout: 5s
       start_period: 60s
     environment:
+      AMDL_MUSIC: "${AMDL_CONTAINER_MUSIC:-/home/amdl/Music}"
       AMDL_PORT: "${AMDL_PORT:-8787}"
       AMDL_LAN_ADDRESS: "${AMDL_LAN_ADDRESS:-}"
       AMDL_LAN_CLIENT: "${AMDL_LAN_CLIENT:-}"
@@ -30,6 +31,6 @@ services:
           create_host_path: false
       - type: bind
         source: "${AMDL_MUSIC_DIR:?Set AMDL_MUSIC_DIR in the Compose env file}"
-        target: /home/wangs/Music
+        target: "${AMDL_CONTAINER_MUSIC:-/home/amdl/Music}"
         bind:
           create_host_path: false

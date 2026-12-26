@@ -377,12 +377,35 @@
       <p id="runtime-logs-message" class="message" aria-live="polite"></p>
       <button id="cancel-login" class="secondary" type="button" hidden>取消登录</button>
     </div>
-    <section id="update-panel" aria-label="AMDL 更新" hidden>
+    <section id="update-panel" aria-label="软件更新" hidden>
+      <section id="studio-release" aria-labelledby="studio-heading" hidden>
+        <div class="release-heading">
+          <span class="studio-mark" aria-hidden="true"><svg class="icon"><use href="#i-music"/></svg></span>
+          <div>
+            <h3 id="studio-heading">AMDL Studio</h3>
+            <p class="hint">Windows x64 · <span id="studio-version">—</span></p>
+          </div>
+          <button type="button" id="studio-check" class="secondary">检查更新</button>
+        </div>
+        <div class="studio-report">
+          <p class="message" id="studio-message" role="status" aria-live="polite"></p>
+          <progress id="studio-progress" aria-label="更新包下载进度" hidden></progress>
+          <p class="hint" id="studio-last-checked"></p>
+        </div>
+        <div class="studio-preference">
+          <div>
+            <h3 id="studio-auto-label">自动更新</h3>
+            <p id="studio-auto-help" class="hint">从 GitHub 下载正式版，验签通过后在退出时安装。</p>
+          </div>
+          <button type="button" id="studio-auto" role="switch" aria-checked="false" aria-labelledby="studio-auto-label" aria-describedby="studio-auto-help" disabled></button>
+        </div>
+      </section>
+      <h3 id="engine-heading" hidden>AMDL 下载引擎</h3>
       <dl class="update-versions">
         <div><dt>已安装</dt><dd id="update-current">—</dd></div>
         <div><dt>最新正式版</dt><dd id="update-latest">—</dd></div>
       </dl>
-      <p class="hint">更新 AMDL 下载引擎，不重启网页或 wrapper-lite，不影响正在运行的任务。</p>
+      <p class="hint">引擎可单独更新，正在运行的任务不受影响。</p>
       <p id="update-message" class="message" role="status" aria-live="polite"></p>
       <div class="dialog-actions">
         <button id="check-update" class="secondary" type="button">检查更新</button>

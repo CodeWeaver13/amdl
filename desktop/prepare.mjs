@@ -5,7 +5,7 @@ import {tmpdir} from "node:os";
 import path from "node:path";
 import {fileURLToPath} from "node:url";
 import {gzipSync} from "node:zlib";
-import {unzipSync} from "fflate";
+
 
 const here = fileURLToPath(new URL(".", import.meta.url));
 const project = path.resolve(here, "..");
@@ -29,7 +29,7 @@ const targets = {
     "b1ae3173414b5fc5f538a726c4e48ea97edc0d2cdc11f103afee655c463fa742"],
 };
 const targetTriple = process.env.AMDL_TARGET_TRIPLE || process.env.TAURI_ENV_TARGET_TRIPLE;
-const target = targetTriple ? Object.values(targets).find(value => value[0] === targetTriple) : targets[os + "-" + arch];
+const target = targetTriple === "x86_64-pc-windows-gnu" ? [targetTriple, ...targets["win32-x64"].slice(1)] : targetTriple ? Object.values(targets).find(value => value[0] === targetTriple) : targets[os + "-" + arch];
 if (!target) throw new Error("No AMDL desktop bundle for " + (targetTriple || os + "/" + arch));
 const [triple, goos, goarch, ffmpegPlatform, ffmpegURL, ffmpegSHA] = target;
 const suffix = goos === "windows" ? ".exe" : "";
@@ -65,6 +65,7 @@ function desktopInitramfs(archive) {
   writeFileSync(archive, Buffer.concat([readFileSync(archive), overlay]));
 }
 async function prepareFFmpeg(pathname, resources) {
+  const {unzipSync} = await import("fflate");
   const target = process.env.AMDL_FFMPEG;
   if (target) {
     cpSync(target, pathname);
@@ -98,6 +99,11 @@ async function prepareFFmpeg(pathname, resources) {
 const statDir = p => existsSync(p) && statSync(p).isDirectory();
 
 async function main() {
+  if (goos === "windows" && process.env.AMDL_WINDOWS_BASE) {
+    const {stageWindows} = await import("./stage-windows.mjs");
+    await stageWindows(process.env.AMDL_WINDOWS_BASE, generated, triple);
+    return;
+  }
   const build = mkdtempSync(path.join(here, ".desktop-build-"));
   const checkout = mkdtempSync(path.join(tmpdir(), "amdl-upstream-"));
   const resources = path.join(build, "runtime");
@@ -134,7 +140,7 @@ async function main() {
     for (const name of ["catalog.go","catalog_plan.go"]) cpSync(path.join(project,name),path.join(catalog,name));
 
     const common = ["build","-mod=readonly","-trimpath","-buildvcs=false"];
-    run(go,[...common,"-o",file("amdl-web"),"."],path.join(project,"backend"),env);
+
     run(go,[...common,"-ldflags","-X amdl/internal/version.Version="+upstreamVersion+" -X amdl/internal/version.Commit="+upstreamCommit,"-o",file("amdl"),"."],checkout,env);
     run(go,[...common,"-o",file("amdl-catalog"),"./cmd/amdl-web-catalog"],checkout,env);
     await prepareFFmpeg(file("ffmpeg"), resources);

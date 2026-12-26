@@ -390,6 +390,22 @@ dialog .hint { margin-top: 5px; }
 .userdata-card .dialog-actions { margin-block-start: 8px; }
 .userdata-card form { margin-block-start: 12px; }
 .userdata-card p:empty { display: none; }
+.settings-trigger.has-update::after { content: ""; height: 7px; width: 7px; margin-left: auto; border-radius: 50%; background: var(--accent); }
+#studio-release { padding: 5px 0 18px; margin-bottom: 17px; border-bottom: 1px solid var(--border); }
+.release-heading, .studio-preference { display: flex; align-items: center; gap: 12px; }
+.studio-mark { display: grid; place-items: center; width: 42px; height: 42px; flex-shrink: 0; border-radius: 12px; color: white; background: linear-gradient(155deg, #ff6775, #da3657); }
+.studio-mark svg { width: 25px; height: 25px; }
+.release-heading .hint, .studio-preference .hint { margin: 2px 0 0; font-size: 12px; }
+#studio-check { margin-left: auto; font-size: 13px; min-height: 34px; }
+.studio-report { padding: 10px 12px; margin: 14px 0; border-radius: 10px; background: color-mix(in srgb, var(--surface) 62%, transparent); }
+.studio-report p { margin: 0; }
+#studio-last-checked:not(:empty) { margin-top: 4px; font-size: 12px; }
+#studio-progress { display: block; width: 100%; height: 5px; border: 0; margin-block: 7px; accent-color: var(--accent); }
+#studio-auto { display: flex; align-items: center; flex: 0 0 39px; height: 23px; margin-left: auto; padding: 3px; border-radius: 20px; background: var(--muted); border: 0; }
+#studio-auto::after { content: ""; width: 17px; height: 17px; background: #fff; box-shadow: 0 1px 3px #0002; border-radius: 50%; }
+#studio-auto[aria-checked=true] { justify-content: flex-end; background: var(--accent); }
+#engine-heading { margin: 0 0 12px; }
+#update-message { margin-top: 7px; }
 .update-versions { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin: 6px 0 16px; }
 .update-versions div { min-width: 0; padding: 12px 14px; border: 1px solid rgba(255,255,255,.1); border-radius: 10px; background: rgba(255,255,255,.045); }
 .update-versions dt { opacity: .7; font-size: .85em; }
